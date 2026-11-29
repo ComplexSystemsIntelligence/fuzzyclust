@@ -96,6 +96,8 @@ sphinx_gallery_conf["subsection_order"] = ExplicitOrder(
 html_theme = "pydata_sphinx_theme"
 html_static_path = ["_static"]
 html_css_files = ["custom.css"]
+# program links (Colab, Binder, downloads, GitHub sources) and external links open in a new tab
+html_js_files = ["new-tab.js"]
 html_logo = "_static/logo.svg"
 html_favicon = "_static/favicon.png"
 html_title = "fuzzyclust"

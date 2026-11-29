@@ -317,3 +317,6 @@ if __name__ == "__main__":
     if "--layout-only" not in sys.argv:
         stage()
     build_site()
+    sys.path.insert(0, str(HERE))
+    import new_tab  # noqa: E402  program links open in a new browser tab
+    new_tab.process(SITE)
