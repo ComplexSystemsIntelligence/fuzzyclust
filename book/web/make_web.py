@@ -63,7 +63,11 @@ def stage() -> None:
         list(ex.map(ep.figure_png, sorted((BOOK / "figures").rglob("*.pdf"))))
     subprocess.run(["pdftocairo", "-png", "-f", "1", "-l", "1", "-scale-to-x", "520", "-scale-to-y", "-1",
                     "-singlefile", str(BOOK / "cover" / "cover.pdf"), str(STAGE / "cover")], check=True)
-    subprocess.run(["make4ht", "-c", "web.cfg", "-e", "main_web.mk4", "main_web.tex"], cwd=STAGE, check=True)
+    res = subprocess.run(["make4ht", "-c", "web.cfg", "-e", "main_web.mk4", "main_web.tex"], cwd=STAGE)
+    if res.returncode != 0:  # undefined citations of the first pass count as "errors" for make4ht
+        if not (STAGE / "main_web.html").exists():
+            raise SystemExit(f"make4ht failed with exit status {res.returncode}")
+        print(f"warning: make4ht exited with status {res.returncode}; using its output")
 
 
 # --------------------------------------------------------------------------- layout

@@ -24,8 +24,12 @@ jobs:
       - run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends texlive-latex-extra texlive-fonts-extra \
-            texlive-science texlive-pictures biber latexmk poppler-utils
+            texlive-science texlive-pictures texlive-extra-utils texlive-bibtex-extra texlive-plain-generic \
+            biber latexmk poppler-utils dvisvgm tidy
       - run: book/build.sh
+      - name: Show the LaTeX errors
+        if: failure()
+        run: grep -n -A8 '^!' book/_build/main.log | head -80 || tail -80 book/_build/main.log
       - name: Check that the display face is embedded
         run: |
           for f in book/_build/main.pdf book/cover/cover.pdf; do

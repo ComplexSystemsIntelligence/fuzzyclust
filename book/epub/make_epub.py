@@ -232,8 +232,14 @@ def main() -> None:
                     str(BOOK / "cover" / "cover.pdf"), str(STAGE / "cover_epub")], check=True)
     with ThreadPoolExecutor(2) as ex:
         list(ex.map(figure_png, sorted((BOOK / "figures").rglob("*.pdf"))))
-    subprocess.run(["tex4ebook", "-f", "epub3", "-c", "epub.cfg", "-e", "main_epub.mk4", "main_epub.tex"],
-                   cwd=STAGE, check=True)
+    res = subprocess.run(["tex4ebook", "-f", "epub3", "-c", "epub.cfg", "-e", "main_epub.mk4", "main_epub.tex"],
+                         cwd=STAGE)
+    if res.returncode != 0:
+        # tex4ebook also reports the undefined citations of its first pass as "compilation
+        # errors"; the conversion is usable whenever the EPUB directory was written
+        if not (STAGE / "main_epub-epub3" / "OEBPS").is_dir():
+            raise SystemExit(f"tex4ebook failed with exit status {res.returncode}")
+        print(f"warning: tex4ebook exited with status {res.returncode}; using its output")
     out = STAGE / "fuzzyclust-book.epub"
     tidy_and_pack(STAGE / "main_epub-epub3", out)
     print(f"{out}: {out.stat().st_size / 1e6:.1f} MB")
