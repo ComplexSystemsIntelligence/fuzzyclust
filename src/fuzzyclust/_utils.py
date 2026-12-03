@@ -47,6 +47,35 @@ def memberships_from_distances(d2: np.ndarray, m: float) -> np.ndarray:
     return inv / inv.sum(axis=1, keepdims=True)
 
 
+def memberships_from_log_distances(logd2: np.ndarray, m: float) -> np.ndarray:
+    r"""Fuzzy memberships from the logarithms of squared distances.
+
+    Same rule as :func:`memberships_from_distances`,
+    :math:`\mu_{ik}\propto (D^2_{ik})^{-1/(m-1)}` (:math:`1/D^2_{ik}` for
+    ``m == 1``), evaluated as a softmax over the clusters of
+    :math:`-\log D^2_{ik}/(m-1)`. No ``EPS`` floor and no cap enter, so the
+    result is exact for distances of any magnitude, including the
+    exponential (density based) distances that under- or overflow a double.
+
+    Parameters
+    ----------
+    logd2 : ndarray of shape (n_samples, n_clusters)
+        :math:`\log D^2_{ik}`.
+    m : float
+        Fuzziness exponent :math:`m\ge 1`.
+
+    Returns
+    -------
+    U : ndarray of shape (n_samples, n_clusters)
+        Row-stochastic membership matrix.
+    """
+    expo = 1.0 / (m - 1.0) if m > 1.0 else 1.0
+    logits = -expo * np.asarray(logd2, dtype=float)
+    logits -= logits.max(axis=1, keepdims=True)
+    U = np.exp(logits)
+    return U / U.sum(axis=1, keepdims=True)
+
+
 def normalize_rows(U: np.ndarray) -> np.ndarray:
     """Rescale rows so that memberships of each sample sum to one."""
     U = np.asarray(U, dtype=float)

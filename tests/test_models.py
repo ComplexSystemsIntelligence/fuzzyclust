@@ -872,3 +872,30 @@ def test_plot_helpers(sinc, two_class, piecewise, iris):
     with pytest.raises(TypeError):
         plot_membership_functions(tree)
     plt.close("all")
+
+
+def test_supervised_classifier_is_invariant_to_data_scale():
+    data = load_iris()
+    X, y = data.data, data.target
+    ref = SupervisedFuzzyClassifier(n_clusters=3, random_state=0).fit(X, y)
+    small = SupervisedFuzzyClassifier(n_clusters=3, random_state=0).fit(X * 1e-5, y)
+    np.testing.assert_allclose(small.membership_, ref.membership_, atol=1e-6)
+    np.testing.assert_array_equal(small.predict(X * 1e-5), ref.predict(X))
+
+
+def test_modified_gg_memberships_of_far_points_follow_log_distances():
+    rng = np.random.RandomState(0)
+    X = rng.uniform(-1, 1, size=(300, 1))
+    y = np.where(X[:, 0] > 0, 2 * X[:, 0], -X[:, 0])
+    mgg = ModifiedGG(n_clusters=2, random_state=0).fit(X, y)
+    far = np.array([[-200.0], [200.0]])
+    np.testing.assert_allclose(mgg.predict_proba(far), mgg.firing_strengths(far), atol=1e-12)
+
+
+def test_takagi_sugeno_matches_its_clusterer_for_tiny_rule_weights():
+    rng = np.random.RandomState(0)
+    X = rng.uniform(-1, 1, size=(600, 3)) * 1e4
+    y = np.where(X[:, 0] > 0, 2 * X[:, 1], -2 * X[:, 2]) * 1e-4 + 0.01 * rng.randn(600)
+    ts = TakagiSugeno(n_clusters=4, random_state=0).fit(X, y)
+    assert ts.rule_weights_.max() < 1e-10
+    np.testing.assert_allclose(ts.predict(X), ts.clusterer_.predict(X), atol=1e-10)

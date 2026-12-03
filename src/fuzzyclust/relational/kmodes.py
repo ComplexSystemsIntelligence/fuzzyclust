@@ -306,7 +306,10 @@ class FuzzyKPrototypes(BaseFuzzyClusterer):
         init = self.init
         if isinstance(init, str):
             if init == "random":
-                idx = rng.choice(N, size=c, replace=False)
+                # c distinct records: identical starting prototypes would never separate
+                perm = rng.permutation(N)
+                first = np.sort(np.unique(X[perm], axis=0, return_index=True)[1])
+                idx = perm[first[:c]] if first.size >= c else perm[:c]
             elif init == "kmeans++":
                 idx = [int(rng.randint(N))]
                 dmin = self._dissimilarity(X, X[idx])[:, 0]
