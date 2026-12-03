@@ -6,7 +6,13 @@ from __future__ import annotations
 
 import numpy as np
 
-from .._utils import EPS, fuzzy_centers, fuzzy_covariances, regularize_covariance
+from .._utils import (
+    EPS,
+    fuzzy_centers,
+    fuzzy_covariances,
+    memberships_from_log_distances,
+    regularize_covariance,
+)
 from ..base import BaseFuzzyClusterer
 
 _LOG_CAP = 700.0  # exp(700) is the largest finite double
@@ -168,6 +174,10 @@ class GG(BaseFuzzyClusterer):
 
     def _distances(self, X):
         return np.exp(np.minimum(self._log_distances(X), _LOG_CAP))
+
+    def _partition(self, X):
+        logd2 = self._log_distances(X)
+        return np.exp(np.minimum(logd2, _LOG_CAP)), memberships_from_log_distances(logd2, self.m)
 
     def _memberships(self, d2):
         # stable: mu_ik proportional to exp(-log(d2)/(m-1)) (softmax over clusters)

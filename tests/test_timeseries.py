@@ -724,3 +724,13 @@ def test_structure_selection_validation(mixed):
         MixedInputStructureSelection(m=1.0, max_inputs=1).fit(X, y)
     with pytest.raises(ValueError, match="vct_tolerance"):
         MixedInputStructureSelection(vct_tolerance=-1.0, max_inputs=1).fit(X, y)
+
+
+def test_segmentation_is_invariant_to_data_scale():
+    X, _ = make_piecewise_timeseries(
+        n_samples=600, change_points=(200, 400), change_kinds=("correlation", "correlation"), random_state=0
+    )
+    ref = FuzzySegmentation(n_segments=3, n_components=2).fit(X)
+    small = FuzzySegmentation(n_segments=3, n_components=2).fit(X * 1e-4)
+    np.testing.assert_array_equal(small.boundaries_, ref.boundaries_)
+    np.testing.assert_allclose(small.membership_, ref.membership_, atol=1e-6)

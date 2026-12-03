@@ -174,3 +174,28 @@ def test_verbose_prints(blobs, capsys):
     X, _ = blobs
     FCM(n_clusters=3, random_state=0, verbose=1).fit(X)
     assert "J =" in capsys.readouterr().out
+
+
+def test_gg_memberships_of_far_points_follow_log_distances(blobs):
+    X, _ = blobs
+    fcm = FCM(n_clusters=3, random_state=0).fit(X)
+    gg = GG(n_clusters=3, init=fcm.membership_).fit(X)
+    far = np.array([[200.0, 0.0], [0.0, 200.0], [-200.0, -200.0]])
+    np.testing.assert_array_equal(gg.predict(far), gg._log_distances(far).argmin(axis=1))
+    assert np.all(gg.predict_proba(far).max(axis=1) > 0.99)
+
+
+@pytest.mark.parametrize("cls", [KMeans, KMedoids])
+def test_random_init_leaves_no_empty_cluster(cls, blobs):
+    X, _ = blobs
+    for seed in range(10):
+        est = cls(n_clusters=5, random_state=seed).fit(X + 100.0)
+        assert np.bincount(est.labels_, minlength=5).min() > 0
+
+
+def test_subtractive_terminates_with_zero_reject_ratio(blobs):
+    from fuzzyclust.cluster import SubtractiveClustering
+
+    X, _ = blobs
+    est = SubtractiveClustering(reject_ratio=0.0).fit(X)
+    assert est.n_clusters_ >= 1

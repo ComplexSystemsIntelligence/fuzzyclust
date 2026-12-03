@@ -10,7 +10,7 @@ from scipy.special import logsumexp
 from sklearn.utils import check_random_state
 from sklearn.utils.validation import check_is_fitted, validate_data
 
-from .._utils import EPS
+from .._utils import EPS, memberships_from_log_distances
 from ..base import BaseFuzzyClusterer
 
 _LOG_CAP = 700.0  # exp(700) is the largest finite double
@@ -53,8 +53,7 @@ def _alternating_optimisation(est, X: np.ndarray, rng) -> None:
     for it in range(1, est.max_iter + 1):
         Um = U**est.m
         est._update_prototypes(X, Um)
-        d2 = est._distances(X)
-        U_new = est._memberships(d2)
+        d2, U_new = est._partition(X)
         history.append(est._objective(Um, d2))
         if est.verbose:
             print(f"iter {it:4d}  J = {history[-1]:.6g}")
@@ -296,8 +295,9 @@ class ModifiedGG(BaseFuzzyClusterer):
             raise ValueError("restart_criterion must be 'likelihood' or 'error'.")
         self._ante_idx = self._antecedent_index(X.shape[1])
         Xa = X[:, self._ante_idx]
-        self._feature_var = np.maximum(Xa.var(axis=0), EPS)
-        self._var_floor_abs = self.var_floor * self._feature_var + EPS
+        feature_var = Xa.var(axis=0)
+        self._feature_var = np.where(feature_var > 0, feature_var, 1.0)
+        self._var_floor_abs = max(self.var_floor, EPS) * self._feature_var
 
     # ------------------------------------------------------------------ fitting
     def fit(self, X, y=None):
@@ -425,11 +425,9 @@ class ModifiedGG(BaseFuzzyClusterer):
         Y = getattr(self, "_Y", None)
         return np.exp(np.minimum(self._log_distances(X, Y), _LOG_CAP))
 
-    def _memberships(self, d2):
-        logits = -np.log(d2 + EPS) / (self.m - 1.0)
-        logits -= logits.max(axis=1, keepdims=True)
-        U = np.exp(logits)
-        return U / U.sum(axis=1, keepdims=True)
+    def _partition(self, X):
+        logd2 = self._log_distances(X, getattr(self, "_Y", None))
+        return np.exp(np.minimum(logd2, _LOG_CAP)), memberships_from_log_distances(logd2, self.m)
 
     # ------------------------------------------------------------------ inference
     def _prepare(self, X, y=None):
@@ -509,7 +507,7 @@ class ModifiedGG(BaseFuzzyClusterer):
         U : ndarray of shape (n_samples, n_clusters)
         """
         X, Y = self._prepare(X, y)
-        return self._memberships(np.exp(np.minimum(self._log_distances(X, Y), _LOG_CAP)))
+        return memberships_from_log_distances(self._log_distances(X, Y), self.m)
 
     def transform(self, X, y=None):
         r"""Distances :math:`D_{ik}` of samples to the rules.
@@ -532,8 +530,9 @@ class ModifiedGG(BaseFuzzyClusterer):
     def score(self, X, y):
         """Negative clustering objective :math:`-J` of the pairs ``(X, y)`` (higher is better)."""
         X, Y = self._prepare(X, y)
-        d2 = np.exp(np.minimum(self._log_distances(X, Y), _LOG_CAP))
-        U = self._memberships(d2)
+        logd2 = self._log_distances(X, Y)
+        d2 = np.exp(np.minimum(logd2, _LOG_CAP))
+        U = memberships_from_log_distances(logd2, self.m)
         return -self._objective(U**self.m, d2)
 
     def describe_rules(self, feature_names=None, output_names=None) -> pd.DataFrame:

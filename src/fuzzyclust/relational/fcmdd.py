@@ -250,7 +250,9 @@ class FuzzyCMedoids(BaseFuzzyClusterer):
         R = self.dissimilarity_matrix_
         c, N = self.n_clusters, X.shape[0]
         idx = np.empty(c, dtype=int)
+        # an object is taken once it, or an object at dissimilarity zero from it, is a medoid
         taken = np.zeros(N, dtype=bool)
+        chosen = np.zeros(N, dtype=bool)
         for i in range(c):
             if self.n_candidates is None or self.n_candidates >= N:
                 cand = np.arange(N)
@@ -259,10 +261,13 @@ class FuzzyCMedoids(BaseFuzzyClusterer):
             cost = self._candidate_cost(R, Um[:, i], cand)
             cost[taken[cand]] = np.inf
             if np.all(np.isinf(cost)):  # every candidate already taken: fall back to all free objects
-                cand = np.flatnonzero(~taken)
+                free = ~taken if np.any(~taken) else ~chosen  # fewer distinct objects than clusters
+                cand = np.flatnonzero(free)
                 cost = self._candidate_cost(R, Um[:, i], cand)
             q = int(cand[int(np.argmin(cost))])
             idx[i] = q
+            chosen[q] = True
+            taken |= R[:, q] <= 0.0
             taken[q] = True
         self._set_medoids(X, idx)
 

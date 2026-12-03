@@ -11,7 +11,7 @@ from sklearn.base import ClassifierMixin
 from sklearn.utils.multiclass import check_classification_targets
 from sklearn.utils.validation import check_is_fitted, validate_data
 
-from .._utils import EPS
+from .._utils import EPS, memberships_from_log_distances
 from ..base import BaseFuzzyClusterer
 from .modified_gg import _LOG_2PI, _LOG_CAP, _fit_with_restarts, _require_y
 
@@ -177,8 +177,9 @@ class SupervisedFuzzyClassifier(ClassifierMixin, BaseFuzzyClusterer):
             raise ValueError("var_floor must be non-negative.")
         if not 0.0 <= self.gamma <= 1.0:
             raise ValueError("gamma must lie in [0, 1].")
-        self._feature_var = np.maximum(X.var(axis=0), EPS)
-        self._var_floor_abs = self.var_floor * self._feature_var + EPS
+        feature_var = X.var(axis=0)
+        self._feature_var = np.where(feature_var > 0, feature_var, 1.0)
+        self._var_floor_abs = max(self.var_floor, EPS) * self._feature_var
 
     # ------------------------------------------------------------------ fitting
     def fit(self, X, y=None):
@@ -244,11 +245,9 @@ class SupervisedFuzzyClassifier(ClassifierMixin, BaseFuzzyClusterer):
     def _distances(self, X):
         return np.exp(np.minimum(self._log_distances(X, getattr(self, "_Yc", None)), _LOG_CAP))
 
-    def _memberships(self, d2):
-        logits = -np.log(d2 + EPS) / (self.m - 1.0)
-        logits -= logits.max(axis=1, keepdims=True)
-        U = np.exp(logits)
-        return U / U.sum(axis=1, keepdims=True)
+    def _partition(self, X):
+        logd2 = self._log_distances(X, getattr(self, "_Yc", None))
+        return np.exp(np.minimum(logd2, _LOG_CAP)), memberships_from_log_distances(logd2, self.m)
 
     # ------------------------------------------------------------------ inference
     def _normalized_firing(self, X):
@@ -276,7 +275,7 @@ class SupervisedFuzzyClassifier(ClassifierMixin, BaseFuzzyClusterer):
             raise ValueError("y contains labels unseen during fit.")
         Yc = np.zeros((X.shape[0], len(self.classes_)))
         Yc[np.arange(X.shape[0]), idx] = 1.0
-        return self._memberships(np.exp(np.minimum(self._log_distances(X, Yc), _LOG_CAP)))
+        return memberships_from_log_distances(self._log_distances(X, Yc), self.m)
 
     def predict_proba(self, X):
         r"""Class posteriors :math:`P(c_j\mid\mathbf{x})`, shape ``(n_samples, n_classes)``."""

@@ -8,7 +8,13 @@ import numpy as np
 from sklearn.utils import Bunch, check_random_state
 from sklearn.utils.validation import check_array, check_is_fitted, validate_data
 
-from .._utils import EPS, fuzzy_centers, fuzzy_covariances, regularize_covariance
+from .._utils import (
+    EPS,
+    fuzzy_centers,
+    fuzzy_covariances,
+    memberships_from_log_distances,
+    regularize_covariance,
+)
 from ..base import BaseFuzzyClusterer
 
 _LOG_CAP = 700.0
@@ -443,11 +449,9 @@ class FuzzySegmentation(BaseFuzzyClusterer):
     def _distances(self, Z):
         return np.exp(np.minimum(self._log_distances(Z), _LOG_CAP))
 
-    def _memberships(self, d2):
-        logits = -np.log(d2 + EPS) / (self.m - 1.0)
-        logits -= logits.max(axis=1, keepdims=True)
-        U = np.exp(logits)
-        return U / U.sum(axis=1, keepdims=True)
+    def _partition(self, Z):
+        logd2 = self._log_distances(Z)
+        return np.exp(np.minimum(logd2, _LOG_CAP)), memberships_from_log_distances(logd2, self.m)
 
     # ------------------------------------------------------------------ merging
     def compatibility_matrix(self):
@@ -555,7 +559,7 @@ class FuzzySegmentation(BaseFuzzyClusterer):
         self.eigenvectors_ = self.eigenvectors_[keep]
         self.eigenvectors_[i] = Q
         self._prepare_distance()
-        U_new = self._memberships(self._distances(Z))
+        U_new = self._partition(Z)[1]
         if self.verbose:
             print(f"merged segments {i} and {j} (O = {adj[i]:.3f}), {c - 1} segments left")
         return True, U_new
@@ -570,8 +574,7 @@ class FuzzySegmentation(BaseFuzzyClusterer):
             stage += 1
             Um = U**self.m
             self._update_prototypes(Z, Um)
-            d2 = self._distances(Z)
-            U_new = self._memberships(d2)
+            d2, U_new = self._partition(Z)
             history.append(self._objective(Um, d2))
             if self.verbose:
                 print(f"iter {total:4d}  J = {history[-1]:.6g}  c = {U.shape[1]}")
@@ -701,7 +704,7 @@ class FuzzySegmentation(BaseFuzzyClusterer):
 
     def predict_proba(self, X, t=None):
         """Memberships of observations ``X`` at times ``t`` (default: the training time axis)."""
-        return self._memberships(self._distances(self._check_X_t(X, t)))
+        return self._partition(self._check_X_t(X, t))[1]
 
     def predict(self, X, t=None):
         """Hard segment labels of observations ``X`` at times ``t``."""
@@ -713,8 +716,7 @@ class FuzzySegmentation(BaseFuzzyClusterer):
 
     def score(self, X, y=None, t=None):
         Z = self._check_X_t(X, t)
-        d2 = self._distances(Z)
-        U = self._memberships(d2)
+        d2, U = self._partition(Z)
         return -self._objective(U**self.m, d2)
 
     def get_feature_names_out(self, input_features=None):
