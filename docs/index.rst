@@ -128,6 +128,7 @@ Where to go next
    auto_examples/index
    book
    api/index
+   choosing
    migration
    citing
    changelog

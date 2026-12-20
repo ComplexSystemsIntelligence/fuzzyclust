@@ -51,6 +51,10 @@ Repository = "https://github.com/ComplexSystemsIntelligence/fuzzyclust"
 Issues = "https://github.com/ComplexSystemsIntelligence/fuzzyclust/issues"
 Changelog = "https://github.com/ComplexSystemsIntelligence/fuzzyclust/blob/main/CHANGELOG.md"
 "Book (PDF)" = "https://complexsystemsintelligence.github.io/fuzzyclust/fuzzyclust-book.pdf"
+"Book (online)" = "https://complexsystemsintelligence.github.io/fuzzyclust/book/"
+"Choosing a package" = "https://complexsystemsintelligence.github.io/fuzzyclust/choosing.html"
+Citation = "https://complexsystemsintelligence.github.io/fuzzyclust/citing.html"
+DOI = "https://doi.org/10.5281/zenodo.24543754"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/fuzzyclust"]

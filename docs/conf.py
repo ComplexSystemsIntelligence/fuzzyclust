@@ -5,6 +5,7 @@ import sys
 from datetime import date
 
 sys.path.insert(0, os.path.abspath("../src"))
+sys.path.insert(0, os.path.abspath("_ext"))
 
 import fuzzyclust  # noqa: E402
 
@@ -25,6 +26,7 @@ extensions = [
     "sphinx_copybutton",
     "sphinx_design",
     "myst_parser",
+    "csi_seo",  # canonical URLs, descriptions, JSON-LD, sitemap, llms.txt
 ]
 
 templates_path = ["_templates"]

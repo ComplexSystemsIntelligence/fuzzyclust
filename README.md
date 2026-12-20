@@ -16,6 +16,10 @@ segmentation, visualization of fuzzy clusters, graph-based clustering) together
 with the possibilistic, noise, kernel and shape-prototype variants of fuzzy
 c-means and methods for relational, incomplete, very large and image data.
 
+Looking for a Python alternative to the MATLAB fuzzy clustering toolbox, or for
+Gustafson–Kessel and Gath–Geva in Python? See
+[how fuzzyclust compares with other fuzzy clustering packages](https://complexsystemsintelligence.github.io/fuzzyclust/choosing.html).
+
 | Sub-package | Contents |
 |---|---|
 | `fuzzyclust.cluster` | k-means, k-medoids, fuzzy c-means, Gustafson–Kessel, Gath–Geva; regularized and polynomial fuzzifiers, deterministic annealing; subtractive and mountain clustering; compatible cluster merging |
