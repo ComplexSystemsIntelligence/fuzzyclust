@@ -33,7 +33,7 @@ ensemble      fuzzy cluster ensembles and consensus
 from . import datasets, plotting, preprocessing, validity
 from .cluster import FCM, GG, GK, KMeans, KMedoids
 
-__version__ = "1.0"
+__version__ = "1.0.1"
 
 __all__ = [
     "KMeans", "KMedoids", "FCM", "GK", "GG",

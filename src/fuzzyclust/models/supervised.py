@@ -11,12 +11,12 @@ from sklearn.base import ClassifierMixin
 from sklearn.utils.multiclass import check_classification_targets
 from sklearn.utils.validation import check_is_fitted, validate_data
 
-from .._utils import EPS
-from ..base import BaseFuzzyClusterer
-from .modified_gg import _LOG_2PI, _LOG_CAP, _fit_with_restarts, _require_y
+from .._utils import EPS, LOG_CAP, feature_variances, memberships_from_log_distances
+from ..base import BaseFuzzyClusterer, _LogDistanceMixin
+from .modified_gg import _LOG_2PI, _fit_with_restarts, _require_y
 
 
-class SupervisedFuzzyClassifier(ClassifierMixin, BaseFuzzyClusterer):
+class SupervisedFuzzyClassifier(ClassifierMixin, _LogDistanceMixin, BaseFuzzyClusterer):
     r"""Fuzzy rule-based classifier identified by supervised Gath–Geva type clustering.
 
     Every cluster is a rule with axis-parallel Gaussian antecedents and a
@@ -177,8 +177,8 @@ class SupervisedFuzzyClassifier(ClassifierMixin, BaseFuzzyClusterer):
             raise ValueError("var_floor must be non-negative.")
         if not 0.0 <= self.gamma <= 1.0:
             raise ValueError("gamma must lie in [0, 1].")
-        self._feature_var = np.maximum(X.var(axis=0), EPS)
-        self._var_floor_abs = self.var_floor * self._feature_var + EPS
+        self._feature_var = feature_variances(X)
+        self._var_floor_abs = (self.var_floor + EPS) * self._feature_var
 
     # ------------------------------------------------------------------ fitting
     def fit(self, X, y=None):
@@ -241,14 +241,8 @@ class SupervisedFuzzyClassifier(ClassifierMixin, BaseFuzzyClusterer):
             logd2 -= np.log(Yc @ self.class_probs_.T + EPS)
         return logd2
 
-    def _distances(self, X):
-        return np.exp(np.minimum(self._log_distances(X, getattr(self, "_Yc", None)), _LOG_CAP))
-
-    def _memberships(self, d2):
-        logits = -np.log(d2 + EPS) / (self.m - 1.0)
-        logits -= logits.max(axis=1, keepdims=True)
-        U = np.exp(logits)
-        return U / U.sum(axis=1, keepdims=True)
+    def _current_log_distances(self, X):
+        return self._log_distances(X, getattr(self, "_Yc", None))
 
     # ------------------------------------------------------------------ inference
     def _normalized_firing(self, X):
@@ -276,7 +270,7 @@ class SupervisedFuzzyClassifier(ClassifierMixin, BaseFuzzyClusterer):
             raise ValueError("y contains labels unseen during fit.")
         Yc = np.zeros((X.shape[0], len(self.classes_)))
         Yc[np.arange(X.shape[0]), idx] = 1.0
-        return self._memberships(np.exp(np.minimum(self._log_distances(X, Yc), _LOG_CAP)))
+        return memberships_from_log_distances(self._log_distances(X, Yc), self.m)
 
     def predict_proba(self, X):
         r"""Class posteriors :math:`P(c_j\mid\mathbf{x})`, shape ``(n_samples, n_classes)``."""
@@ -298,7 +292,7 @@ class SupervisedFuzzyClassifier(ClassifierMixin, BaseFuzzyClusterer):
         """Antecedent distances :math:`D_{ik}` of ``X`` to the rules (``(n_samples, n_clusters)``)."""
         check_is_fitted(self, "cluster_centers_")
         X = validate_data(self, X, dtype=float, reset=False)
-        return np.sqrt(np.exp(np.minimum(self._log_distances(X), _LOG_CAP)))
+        return np.sqrt(np.exp(np.minimum(self._log_distances(X), LOG_CAP)))
 
     # ------------------------------------------------------------------ feature selection
     def interclass_separability(self, features=None, criterion: str = "det") -> float:

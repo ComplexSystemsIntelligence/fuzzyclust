@@ -6,7 +6,13 @@ from __future__ import annotations
 
 import numpy as np
 
-from .._utils import EPS, fuzzy_centers, fuzzy_covariances, regularize_covariance, sq_mahalanobis
+from .._utils import (
+    fuzzy_centers,
+    fuzzy_covariances,
+    inverse_and_logdet,
+    regularize_covariance,
+    sq_mahalanobis,
+)
 from ..base import BaseFuzzyClusterer
 
 
@@ -147,8 +153,10 @@ class GK(BaseFuzzyClusterer):
         A = np.empty_like(F)
         for i in range(self.n_clusters):
             Fi = regularize_covariance(F[i], self._F0, self.gamma, self.beta)
-            det = max(np.linalg.det(Fi), EPS)
-            A[i] = (self.rho_[i] * det) ** (1.0 / n) * np.linalg.pinv(Fi)
+            # the logarithm: det(F) underflows any absolute floor when the number of
+            # variables is large or their scale is small
+            inv, logdet = inverse_and_logdet(Fi)
+            A[i] = np.exp((np.log(self.rho_[i]) + logdet) / n) * inv
             F[i] = Fi
         self.cluster_centers_ = V
         self.covariances_ = F

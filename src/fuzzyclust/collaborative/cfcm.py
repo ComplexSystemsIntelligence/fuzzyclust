@@ -290,8 +290,7 @@ class CollaborativeFCM(BaseEstimator):
 
     @staticmethod
     def _collaborative_memberships(d2, Us, A, ii):
-        inv = 1.0 / (d2 + EPS)
-        fcm = inv / inv.sum(axis=1, keepdims=True)
+        fcm = memberships_from_distances(d2, 2.0)
         others = [jj for jj in range(len(Us)) if jj != ii and A[ii, jj] > 0]
         if not others:
             return fcm

@@ -13,8 +13,17 @@ import numpy as np
 from numpy.typing import ArrayLike
 
 #: Small constant added to squared distances before taking negative powers.
+#: Only for dimensionless quantities (memberships, cardinalities, ratios) or as a factor of
+#: a scale of the data; quantities that carry the unit of the data are protected by ``TINY``.
 #: Identical to the ``1e-10`` used in the original MATLAB toolbox.
 EPS = 1e-10
+
+#: Smallest normal double: avoids a division by zero without a unit-dependent threshold.
+TINY = float(np.finfo(float).tiny)
+
+#: Cap of the exponent when a logarithm of a distance is reported on the original scale
+#: (exp(709) is the largest finite double).
+LOG_CAP = 700.0
 
 
 def memberships_from_distances(d2: np.ndarray, m: float) -> np.ndarray:
@@ -39,12 +48,67 @@ def memberships_from_distances(d2: np.ndarray, m: float) -> np.ndarray:
     U : ndarray of shape (n_samples, n_clusters)
         Row-stochastic membership matrix.
     """
-    d2 = np.asarray(d2, dtype=float)
-    if m > 1.0:
-        inv = (d2 + EPS) ** (-1.0 / (m - 1.0))
-    else:
-        inv = (d2 + EPS) ** (-1.0)
-    return inv / inv.sum(axis=1, keepdims=True)
+    # relative to the nearest prototype, so that the unit of the data cancels
+    d2 = np.maximum(np.asarray(d2, dtype=float), TINY)
+    expo = 1.0 / (m - 1.0) if m > 1.0 else 1.0
+    U = (d2.min(axis=1, keepdims=True) / d2) ** expo
+    return U / U.sum(axis=1, keepdims=True)
+
+
+def memberships_from_log_distances(logd2: np.ndarray, m: float) -> np.ndarray:
+    r"""Memberships of :func:`memberships_from_distances` from :math:`\log D^2_{ik}`.
+
+    The Gath--Geva type algorithms have exponential distances, which overflow (a distant
+    sample) or underflow (a small covariance determinant) long before their logarithm loses
+    precision. The softmax form needs only differences of logarithms, so neither the unit of
+    the data nor the remoteness of a sample matters.
+
+    >>> memberships_from_log_distances(np.array([[5000.0, 5001.0]]), 2.0).round(3)
+    array([[0.731, 0.269]])
+    """
+    expo = 1.0 / (m - 1.0) if m > 1.0 else 1.0
+    logits = -expo * np.asarray(logd2, dtype=float)
+    logits = logits - logits.max(axis=1, keepdims=True)
+    U = np.exp(logits)
+    return U / U.sum(axis=1, keepdims=True)
+
+
+def inverse_and_logdet(F: np.ndarray) -> tuple[np.ndarray, float]:
+    r"""Inverse and log-determinant of a covariance matrix.
+
+    Eigenvalues below :math:`10^{-15}\lambda_{\max}` (rounding level) are raised to that
+    value, so a singular matrix is treated in the same way in every unit of the data.
+
+    >>> A, logdet = inverse_and_logdet(np.diag([1e-20, 4e-20]))
+    >>> np.allclose(A, np.diag([1e20, 0.25e20])), round(float(logdet - np.log(4e-40)), 9)
+    (True, 0.0)
+    """
+    w, Q = np.linalg.eigh((F + F.T) / 2.0)
+    if w[-1] <= 0:
+        w = np.full_like(w, EPS)
+    w = np.maximum(w, 1e-15 * w[-1])
+    return (Q / w) @ Q.T, float(np.log(w).sum())
+
+
+def feature_variances(X: np.ndarray) -> np.ndarray:
+    """Variance of every column, one for a constant column: the scale of relative thresholds."""
+    X = np.asarray(X, dtype=float)
+    var = X.var(axis=0)
+    constant = var <= (64 * np.finfo(float).eps * np.abs(X).max(axis=0)) ** 2
+    return np.where(constant, 1.0, var)
+
+
+def ridge_solve(G: np.ndarray, R: np.ndarray) -> np.ndarray:
+    r"""Solve the normal equations :math:`\mathbf{G}\theta=\mathbf{R}` with a tiny relative ridge.
+
+    The equations are scaled to a unit diagonal first, so the effect of the ridge
+    (``EPS``) does not depend on the units of the regressors.
+    """
+    d = np.sqrt(np.maximum(np.diag(G), 0.0))
+    d = np.where(d > 0, d, 1.0)
+    Gs = G / d[:, None] / d[None, :]
+    Gs.flat[:: G.shape[0] + 1] += EPS
+    return np.linalg.solve(Gs, R / d[:, None]) / d[:, None]
 
 
 def normalize_rows(U: np.ndarray) -> np.ndarray:
@@ -115,7 +179,7 @@ def sq_mahalanobis(X: np.ndarray, V: np.ndarray, A: np.ndarray) -> np.ndarray:
     for i in range(c):
         Ai = A if A.ndim == 2 else A[i]
         xv = X - V[i]
-        d2[:, i] = np.einsum("kj,jl,kl->k", xv, Ai, xv)
+        d2[:, i] = np.einsum("kj,kj->k", xv @ Ai, xv)
     np.maximum(d2, 0.0, out=d2)
     return d2
 
@@ -171,14 +235,17 @@ def regularize_covariance(
     if gamma > 0.0:
         if F0 is None:
             raise ValueError("F0 is required when gamma > 0.")
-        scale = np.linalg.det(F0) ** (1.0 / n)
+        # det(F0)^(1/n) through the logarithm: the determinant itself underflows for many variables
+        sign, logdet = np.linalg.slogdet(np.atleast_2d(F0))
+        scale = np.exp(logdet / n) if sign > 0 else 0.0
         F = (1.0 - gamma) * F + gamma * scale * np.eye(n)
     # symmetric eigen-decomposition
     w, Q = np.linalg.eigh((F + F.T) / 2.0)
     wmax = w.max()
     if wmax <= 0:  # degenerate
-        return np.eye(n) * EPS
-    if np.isfinite(beta) and (wmax / max(w.min(), EPS)) > beta:
+        spread = float(np.trace(np.atleast_2d(F0))) / n if F0 is not None else 1.0
+        return np.eye(n) * EPS * (spread if spread > 0 else 1.0)
+    if np.isfinite(beta) and w.min() < wmax / beta:
         w = np.maximum(w, wmax / beta)
         F = (Q * w) @ Q.T
     return F

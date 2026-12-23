@@ -24,7 +24,14 @@ from sklearn.base import BaseEstimator, ClusterMixin, TransformerMixin
 from sklearn.utils import check_random_state
 from sklearn.utils.validation import check_is_fitted, validate_data
 
-from ._utils import EPS, fuzzy_centers, memberships_from_distances, sq_euclidean
+from ._utils import (
+    EPS,
+    LOG_CAP,
+    fuzzy_centers,
+    memberships_from_distances,
+    memberships_from_log_distances,
+    sq_euclidean,
+)
 
 
 class BaseFuzzyClusterer(ClusterMixin, TransformerMixin, BaseEstimator, ABC):
@@ -112,6 +119,11 @@ class BaseFuzzyClusterer(ClusterMixin, TransformerMixin, BaseEstimator, ABC):
     def _memberships(self, d2: np.ndarray) -> np.ndarray:
         """Partition from squared distances (fuzzy by default; k-means overrides)."""
         return memberships_from_distances(d2, self.m)
+
+    def _partition(self, X: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Squared distances and memberships of ``X`` for the current prototypes."""
+        d2 = self._distances(X)
+        return d2, self._memberships(d2)
 
     def _objective(self, Um: np.ndarray, d2: np.ndarray) -> float:
         return float(np.sum(Um * d2))
@@ -203,13 +215,17 @@ class BaseFuzzyClusterer(ClusterMixin, TransformerMixin, BaseEstimator, ABC):
 
     def _fit_single(self, X: np.ndarray, rng) -> dict:
         """One run of the alternating optimization from a fresh initialization."""
+        # prototypes of an earlier restart or fit must not enter this run (k-means and
+        # k-medoids keep the previous prototype of an empty cluster)
+        for name in ("cluster_centers_", "medoid_indices_"):
+            if hasattr(self, name):
+                delattr(self, name)
         U = self._init_state(X, rng)
         history = []
         for it in range(1, self.max_iter + 1):
             Um = U**self.m
             self._update_prototypes(X, Um)
-            d2 = self._distances(X)
-            U_new = self._memberships(d2)
+            d2, U_new = self._partition(X)
             history.append(self._objective(Um, d2))
             if self.verbose:
                 print(f"iter {it:4d}  J = {history[-1]:.6g}")
@@ -245,7 +261,7 @@ class BaseFuzzyClusterer(ClusterMixin, TransformerMixin, BaseEstimator, ABC):
         """
         check_is_fitted(self, "cluster_centers_")
         X = validate_data(self, X, dtype=float, reset=False)
-        return self._memberships(self._distances(X))
+        return self._partition(X)[1]
 
     def predict(self, X):
         """Hard cluster labels of (new) samples (argmax of :meth:`predict_proba`)."""
@@ -269,8 +285,7 @@ class BaseFuzzyClusterer(ClusterMixin, TransformerMixin, BaseEstimator, ABC):
         """Negative objective :math:`-J` on ``X`` (higher is better)."""
         check_is_fitted(self, "cluster_centers_")
         X = validate_data(self, X, dtype=float, reset=False)
-        d2 = self._distances(X)
-        U = self._memberships(d2)
+        d2, U = self._partition(X)
         return -self._objective(U**self.m, d2)
 
     def get_feature_names_out(self, input_features=None):
@@ -281,6 +296,24 @@ class BaseFuzzyClusterer(ClusterMixin, TransformerMixin, BaseEstimator, ABC):
         tags = super().__sklearn_tags__()
         tags.input_tags.allow_nan = False
         return tags
+
+
+class _LogDistanceMixin:
+    """Gath–Geva type algorithms: memberships directly from the logarithm of the distances.
+
+    Subclasses define ``_log_distances``; ``_distances`` is capped at ``exp(LOG_CAP)`` and
+    serves only the objective and ``transform``.
+    """
+
+    def _current_log_distances(self, X):
+        return self._log_distances(X)
+
+    def _distances(self, X):
+        return np.exp(np.minimum(self._current_log_distances(X), LOG_CAP))
+
+    def _partition(self, X):
+        logd2 = self._current_log_distances(X)
+        return np.exp(np.minimum(logd2, LOG_CAP)), memberships_from_log_distances(logd2, self.m)
 
 
 class _EuclideanPrototypeMixin:

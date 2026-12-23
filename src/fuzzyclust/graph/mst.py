@@ -46,10 +46,11 @@ def minimum_spanning_tree(X, backend: str = "scipy"):
         return np.empty((0, 2), dtype=int), np.empty(0)
     D = squareform(pdist(X))
     if backend == "scipy":
-        # csgraph treats explicit zeros as missing edges: shift by EPS so duplicates stay connected
-        T = _csgraph_mst(csr_matrix(D + EPS - np.diag(np.full(N, EPS)))).tocoo()
+        # csgraph treats explicit zeros as missing edges: shift slightly so duplicates stay connected
+        shift = EPS * (D.max() or 1.0)
+        T = _csgraph_mst(csr_matrix(D + shift - np.diag(np.full(N, shift)))).tocoo()
         edges = np.c_[T.row, T.col]
-        weights = T.data - EPS
+        weights = T.data - shift
     elif backend == "networkx":
         try:
             import networkx as nx
@@ -155,7 +156,7 @@ def _hypervolume(stats):
         return 0.0
     mean = s1 / cnt
     F = s2 / cnt - np.outer(mean, mean)
-    F = (F + F.T) / 2.0 + EPS * np.eye(len(mean))
+    F = (F + F.T) / 2.0 + EPS * (np.trace(F) / len(mean)) * np.eye(len(mean))
     sign, logdet = np.linalg.slogdet(F)
     return float(np.exp(0.5 * logdet)) if sign > 0 else 0.0
 
@@ -660,9 +661,10 @@ class MSTClustering(BaseFuzzyClusterer):
         c = labels.max() + 1
         n = X.shape[1]
         F = np.empty((c, n, n))
+        point = np.eye(n) * EPS * (X.var(axis=0).mean() or 1.0)  # a cluster of one sample
         for j in range(c):
             Xj = X[labels == j]
-            F[j] = np.cov(Xj, rowvar=False) if len(Xj) > 1 else np.eye(n) * EPS
+            F[j] = np.cov(Xj, rowvar=False) if len(Xj) > 1 else point
         return F
 
     # ------------------------------------------------------------------ hooks for the base API

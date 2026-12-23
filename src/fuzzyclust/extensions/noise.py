@@ -7,7 +7,7 @@ from __future__ import annotations
 import numpy as np
 from sklearn.utils.validation import check_is_fitted, validate_data
 
-from .._utils import EPS, fuzzy_centers, sq_euclidean
+from .._utils import TINY, fuzzy_centers, memberships_from_distances, sq_euclidean
 from ..base import BaseFuzzyClusterer
 
 
@@ -155,7 +155,7 @@ class NoiseClustering(BaseFuzzyClusterer):
         if self.delta is not None:
             return float(self.delta)
         d2 = sq_euclidean(X, self.cluster_centers_)
-        return float(np.sqrt(max(self.delta_scale * d2.mean(), EPS)))
+        return float(np.sqrt(max(self.delta_scale * d2.mean(), TINY)))
 
     def _init_state(self, X, rng):
         U = super()._init_state(X, rng)
@@ -172,10 +172,9 @@ class NoiseClustering(BaseFuzzyClusterer):
         return sq_euclidean(X, self.cluster_centers_)
 
     def _memberships(self, d2):
-        expo = -1.0 / (self.m - 1.0)
-        inv = (d2 + EPS) ** expo
-        inv_noise = (self.delta_**2 + EPS) ** expo
-        return inv / (inv.sum(axis=1, keepdims=True) + inv_noise)
+        # the noise cluster is one more prototype, at the distance delta from every sample
+        D2 = np.column_stack([d2, np.full(d2.shape[0], self.delta_**2)])
+        return memberships_from_distances(D2, self.m)[:, :-1]
 
     def _objective(self, Um, d2):
         U = Um ** (1.0 / self.m)

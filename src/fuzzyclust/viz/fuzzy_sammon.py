@@ -9,7 +9,7 @@ from sklearn.base import BaseEstimator
 from sklearn.utils import check_array, check_random_state
 from sklearn.utils.validation import check_is_fitted
 
-from .._utils import EPS, check_membership, fuzzy_centers, sq_euclidean
+from .._utils import EPS, TINY, check_membership, fuzzy_centers, sq_euclidean
 from .quality import recomputed_membership
 from .sammon import _clip_displacements
 
@@ -269,7 +269,7 @@ class FuzzySammon(BaseEstimator):
             term2 = W * inv_ds**2 * (1.0 + dq * inv_ds)  # mu^w (1 + (d-d*)/d*) / d*^2
             hess = -2.0 * (term.sum(axis=1)[:, None] - np.einsum("ki,kij->kj", term2, diff**2))
             hess_abs = np.abs(hess)
-            step = np.divide(grad, hess_abs, out=np.zeros_like(grad), where=hess_abs > EPS)
+            step = np.divide(grad, hess_abs, out=np.zeros_like(grad), where=hess_abs > EPS * hess_abs.max())
             if self.backtracking:
                 step = _clip_displacements(step)
             scale = self.alpha
@@ -283,7 +283,7 @@ class FuzzySammon(BaseEstimator):
                 scale *= 0.5
             Y, Z = Y_new, Z_new
             history.append(stress)
-            if abs(prev - stress) < self.tol * max(prev, EPS):
+            if abs(prev - stress) < self.tol * max(prev, TINY):
                 break
             prev = stress
 

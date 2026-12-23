@@ -7,7 +7,7 @@ from __future__ import annotations
 import numpy as np
 from sklearn.utils.validation import check_is_fitted, validate_data
 
-from .._utils import EPS, fuzzy_centers, normalize_rows, sq_euclidean
+from .._utils import EPS, TINY, fuzzy_centers, normalize_rows, sq_euclidean
 from ..base import BaseFuzzyClusterer
 from ..cluster import FCM
 
@@ -15,7 +15,8 @@ from ..cluster import FCM
 def _typicality(d2: np.ndarray, eta: np.ndarray, m: float) -> np.ndarray:
     r"""Possibilistic typicality :math:`t_{ik} = 1/(1 + (D^2_{ik}/\eta_i)^{1/(m-1)})`."""
     expo = 1.0 / (m - 1.0)
-    return 1.0 / (1.0 + ((d2 + EPS) / eta[None, :]) ** expo)
+    with np.errstate(over="ignore"):  # inf is right: typicality zero
+        return 1.0 / (1.0 + (d2 / eta[None, :]) ** expo)
 
 
 def seed_partition(X, rng, n_clusters, m, tol, max_iter, init):
@@ -213,7 +214,7 @@ class PCM(BaseFuzzyClusterer):
             eta = self.eta_scale * (Um * d2).sum(axis=0) / np.maximum(Um.sum(axis=0), EPS)
         else:
             eta = np.broadcast_to(np.asarray(self.eta, dtype=float), (self.n_clusters,)).copy()
-        self.eta_ = np.maximum(eta, EPS)
+        self.eta_ = np.maximum(eta, TINY)
         self.cluster_centers_ = fuzzy_centers(X, Um)
         return self._memberships(d2)
 

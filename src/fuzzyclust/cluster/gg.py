@@ -6,13 +6,11 @@ from __future__ import annotations
 
 import numpy as np
 
-from .._utils import EPS, fuzzy_centers, fuzzy_covariances, regularize_covariance
-from ..base import BaseFuzzyClusterer
-
-_LOG_CAP = 700.0  # exp(700) is the largest finite double
+from .._utils import EPS, fuzzy_centers, fuzzy_covariances, inverse_and_logdet, regularize_covariance
+from ..base import BaseFuzzyClusterer, _LogDistanceMixin
 
 
-class GG(BaseFuzzyClusterer):
+class GG(_LogDistanceMixin, BaseFuzzyClusterer):
     r"""Gath–Geva (GG) fuzzy clustering.
 
     The distance of a sample to a cluster is the inverse of a (scaled) Gaussian
@@ -148,9 +146,7 @@ class GG(BaseFuzzyClusterer):
         for i in range(self.n_clusters):
             Fi = regularize_covariance(F[i], self._F0, self.gamma, self.beta)
             F[i] = Fi
-            sign, ld = np.linalg.slogdet(Fi)
-            logdet[i] = ld if sign > 0 else np.log(EPS)
-            inv[i] = np.linalg.pinv(Fi)
+            inv[i], logdet[i] = inverse_and_logdet(Fi)
         self.cluster_centers_ = V
         self.covariances_ = F
         self.priors_ = np.maximum(priors, EPS)
@@ -162,21 +158,9 @@ class GG(BaseFuzzyClusterer):
         logd2 = np.empty((X.shape[0], c))
         for i in range(c):
             xv = X - self.cluster_centers_[i]
-            maha = np.einsum("kj,jl,kl->k", xv, self._inv_cov[i], xv)
+            maha = np.einsum("kj,kj->k", xv @ self._inv_cov[i], xv)
             logd2[:, i] = 0.5 * self._logdet[i] - np.log(self.priors_[i]) + 0.5 * maha
         return logd2
-
-    def _distances(self, X):
-        return np.exp(np.minimum(self._log_distances(X), _LOG_CAP))
-
-    def _memberships(self, d2):
-        # stable: mu_ik proportional to exp(-log(d2)/(m-1)) (softmax over clusters)
-        logd2 = np.log(d2 + EPS)
-        expo = 1.0 / (self.m - 1.0) if self.m > 1.0 else 1.0
-        logits = -expo * logd2
-        logits -= logits.max(axis=1, keepdims=True)
-        U = np.exp(logits)
-        return U / U.sum(axis=1, keepdims=True)
 
     def _finalize(self, X, Um):
         w, Q = np.linalg.eigh(self.covariances_)

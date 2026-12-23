@@ -7,7 +7,7 @@ from __future__ import annotations
 import numpy as np
 from sklearn.utils.validation import check_is_fitted, validate_data
 
-from .._utils import EPS, fuzzy_centers, labels_to_membership, sq_euclidean
+from .._utils import EPS, TINY, fuzzy_centers, labels_to_membership, sq_euclidean
 from ..base import BaseFuzzyClusterer
 from ..cluster import FCM
 
@@ -205,7 +205,7 @@ class FuzzyCShells(BaseFuzzyClusterer):
         p = np.linalg.lstsq(G, h, rcond=None)[0]
         v = -0.5 * p[:n]
         r2 = v @ v - p[n]
-        return v, np.sqrt(max(r2, EPS))
+        return v, np.sqrt(max(r2, TINY))
 
     @staticmethod
     def _newton_shell(X, w, v, r, steps):
@@ -213,7 +213,7 @@ class FuzzyCShells(BaseFuzzyClusterer):
         for _ in range(steps):
             diff = X - v
             dist = np.sqrt(np.einsum("ij,ij->i", diff, diff))
-            safe = np.maximum(dist, EPS)
+            safe = np.maximum(dist, TINY)
             e = dist - r
             # Jacobian of e_k with respect to [v, r]: [-(x_k - v)/|x_k - v|, -1]
             Jm = np.c_[-diff / safe[:, None], -np.ones(X.shape[0])]
@@ -222,7 +222,7 @@ class FuzzyCShells(BaseFuzzyClusterer):
             g = JW.T @ e
             step = np.linalg.lstsq(H, g, rcond=None)[0]
             v = v - step[:-1]
-            r = max(r - step[-1], EPS)
+            r = max(r - step[-1], TINY)
         return v, r
 
     def _update_prototypes(self, X, Um):
@@ -233,7 +233,7 @@ class FuzzyCShells(BaseFuzzyClusterer):
             w = Um[:, i]
             if w.sum() <= EPS:  # empty cluster: keep a point prototype
                 V[i] = fuzzy_centers(X, Um)[i]
-                R[i] = EPS
+                R[i] = TINY
                 continue
             v, r = self._lstsq_shell(X, w)
             if self.algorithm == "fcs":

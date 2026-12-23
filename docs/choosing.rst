@@ -16,9 +16,10 @@ In short
 * If you need **fuzzy c-means only**, a small dependency such as
   ``scikit-fuzzy`` or ``fuzzy-c-means`` is enough.
 * If you need **clusters of different shape, size or density**
-  (Gustafson–Kessel, Gath–Geva), **cluster validity indices**, or the methods
-  built on fuzzy clusters (Takagi–Sugeno model identification, time-series
-  segmentation, fuzzy Sammon mapping), use ``fuzzyclust``.
+  (Gustafson–Kessel, Gath–Geva) with **cluster validity indices**, both
+  ``fuzzyclust`` and ``fuzzy-c-means`` (from version 2) provide them. For the
+  methods built on fuzzy clusters (Takagi–Sugeno model identification,
+  time-series segmentation, fuzzy Sammon mapping), use ``fuzzyclust``.
 * If you are moving code from the MATLAB *Fuzzy Clustering and Data Analysis
   Toolbox*, ``fuzzyclust`` is its Python successor; :doc:`migration` maps
   every MATLAB function to its estimator.
@@ -57,10 +58,11 @@ Comparison
      - fuzzy inference (separate module)
      - no
    * - `fuzzy-c-means <https://pypi.org/project/fuzzy-c-means/>`__
-     - Fuzzy c-means
-     - no
-     - no
-     - no
+     - Fuzzy c-means, possibilistic and fuzzy-possibilistic, kernel and
+       medoid variants (version 2.3.1)
+     - yes
+     - yes
+     - yes (``validation`` module)
      - no
      - partly
    * - `scikit-cmeans <https://bm424.github.io/scikit-cmeans/>`__

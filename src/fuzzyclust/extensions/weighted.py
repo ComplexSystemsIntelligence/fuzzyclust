@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from .._utils import EPS, fuzzy_centers, fuzzy_covariances
+from .._utils import EPS, TINY, fuzzy_centers, fuzzy_covariances, memberships_from_distances
 from ..base import BaseFuzzyClusterer
 
 _VARIANTS = ("scad1", "scad2")
@@ -188,16 +188,15 @@ class SCAD(BaseFuzzyClusterer):
         scatter = np.einsum("ki,kij->ij", Um, d2f)  # (c, n): weighted scatter per cluster and feature
         W = self.feature_weights_
         if self.variant == "scad2":
-            expo = 1.0 / (self.q - 1.0)
-            ratio = (scatter[:, :, None] + EPS) / (scatter[:, None, :] + EPS)  # (c, n, n): s_ij / s_il
-            W_new = 1.0 / np.sum(ratio**expo, axis=2)
+            # 1 / sum_l (s_ij / s_il)^(1/(q-1)): the membership formula over the features
+            W_new = memberships_from_distances(scatter, self.q)
             delta = np.zeros(c)
         else:
             if self.delta is None:
                 delta = self.delta_scale * np.sum(W * scatter, axis=1) / np.maximum(np.sum(W**2, axis=1), EPS)
             else:
                 delta = np.broadcast_to(np.asarray(self.delta, dtype=float), (c,)).copy()
-            delta = np.maximum(delta, EPS)
+            delta = np.maximum(delta, TINY)
             W_new = 1.0 / n + (scatter.mean(axis=1, keepdims=True) - scatter) / (2.0 * delta[:, None])
             W_new = np.maximum(W_new, 0.0)
             W_new /= np.maximum(W_new.sum(axis=1, keepdims=True), EPS)
@@ -343,10 +342,8 @@ class FeatureWeightedFCM(BaseFuzzyClusterer):
     def _update_prototypes(self, X, Um):
         V = fuzzy_centers(X, Um)
         scatter = np.einsum("ki,kij->j", Um, _featurewise_sq_distances(X, V))  # (n,)
-        expo = 1.0 / (self.t - 1.0)
-        ratio = (scatter[:, None] + EPS) / (scatter[None, :] + EPS)
         self.cluster_centers_ = V
-        self.feature_weights_ = 1.0 / np.sum(ratio**expo, axis=1)
+        self.feature_weights_ = memberships_from_distances(scatter[None, :], self.t)[0]
 
     def _distances(self, X):
         d2f = _featurewise_sq_distances(X, self.cluster_centers_)

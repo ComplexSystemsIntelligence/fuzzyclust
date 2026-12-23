@@ -295,7 +295,8 @@ class PairwiseConstrainedFCM(BaseFuzzyClusterer):
         for it in range(1, self.max_iter + 1):
             V = fuzzy_centers(X, U**2)
             d2 = sq_euclidean(X, V)
-            inv = 1.0 / (d2 + EPS)
+            # a floor relative to the spread of the data: the corrections below multiply by 1/D^2
+            inv = 1.0 / (d2 + EPS * (d2.mean() or 1.0))
             inv_sum = inv.sum(axis=1, keepdims=True)
             fcm = inv / inv_sum
             J_fcm = float(np.sum(U**2 * d2))

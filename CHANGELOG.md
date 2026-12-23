@@ -1,7 +1,14 @@
 # Changelog
 
-## Unreleased
+## 1.0.1 (2026-12-23)
 
+* Fixed: the partition depended on the unit of the data. The constant `1e-10` was added to squared distances and used as a floor of covariance determinants and variances, so small-scale data, or many correlated variables, gave wrong memberships without a warning. Thresholds are now relative, determinants and exponential distances are handled as logarithms, and multiplying the data by a constant leaves the partition unchanged. This holds for `FCM`, `GK`, `GG`, `NoiseClustering`, `PCM`, `PFCM`, `VolumePrototypeFCM`, `SCAD`, `FeatureWeightedFCM`, `FuzzyCShells`, `FuzzyCVarieties`, `PolynomialFuzzifierFCM`, `SemiSupervisedFCM`, `PairwiseConstrainedFCM` (with `alpha="auto"`), `CollaborativeFCM`, `ModifiedGG`, `TakagiSugeno`, `FuzzyCRegression`, `SupervisedFuzzyClassifier`, `ChaoticPredictor`, `FuzzySegmentation`, the validity indices, the minimum spanning tree and the Sammon mappings (`tests/test_scaling.py`).
+* Fixed: samples far from every cluster got equal memberships in the Gath–Geva type models, because their distances were capped at `exp(700)`.
+* Fixed: the shrinkage of `gamma > 0` vanished with many variables (underflow of the determinant), and eigenvalues below `1 / beta` of the largest are now bounded as documented, also for singular matrices.
+* Fixed: `KMeans` and `KMedoids` no longer use the prototypes of an earlier fit or restart for an empty cluster; refitting with more clusters could fail.
+* `average_partition_density` is infinite for a singular cluster, like `partition_density`.
+* Results that may change: data on a small scale (about 1e-3 and below), many or nearly dependent variables, distant samples, and models with an output on a very different scale from the inputs. For ordinary standardized data the changes are at the rounding level. In the book only the Rössler example of chapter 9 changes visibly.
+* Documentation: the comparison of packages covers `fuzzy-c-means` 2.3.1, which now includes GK, GG and further variants.
 * Web edition of the book (one page per chapter, a Google Colab link next to every computed figure; `book/web/make_web.py`), published at https://complexsystemsintelligence.github.io/fuzzyclust/book/.
 * EPUB edition of the book, generated from the LaTeX source (`book/epub/make_epub.py`); published next to the PDF on the documentation site.
 

@@ -8,14 +8,13 @@ import numpy as np
 from sklearn.utils import Bunch, check_random_state
 from sklearn.utils.validation import check_array, check_is_fitted, validate_data
 
-from .._utils import EPS, fuzzy_centers, fuzzy_covariances, regularize_covariance
-from ..base import BaseFuzzyClusterer
+from .._utils import EPS, TINY, fuzzy_centers, fuzzy_covariances, inverse_and_logdet, regularize_covariance
+from ..base import BaseFuzzyClusterer, _LogDistanceMixin
 
-_LOG_CAP = 700.0
 _LOG2PI = np.log(2.0 * np.pi)
 
 
-class FuzzySegmentation(BaseFuzzyClusterer):
+class FuzzySegmentation(_LogDistanceMixin, BaseFuzzyClusterer):
     r"""Fuzzy segmentation of a multivariate time series (modified Gath–Geva clustering).
 
     Segmentation is clustering with a time-ordered structure: the samples of a
@@ -338,8 +337,8 @@ class FuzzySegmentation(BaseFuzzyClusterer):
         lam, Q = np.linalg.eigh(F)
         lam, Q = lam[::-1], Q[:, ::-1]
         lam = np.maximum(lam, 0.0)
-        s2 = lam[q:].mean() if q < n else EPS
-        s2 = max(s2, EPS)
+        s2 = lam[q:].mean() if q < n else 0.0
+        s2 = max(s2, self._var_floor)
         W = Q[:, :q] * np.sqrt(np.maximum(lam[:q] - s2, 0.0))
         return W, s2, lam, Q
 
@@ -385,7 +384,7 @@ class FuzzySegmentation(BaseFuzzyClusterer):
                 FW = Fi @ W
                 W_t = FW @ np.linalg.inv(s2 * np.eye(q) + Minv @ W.T @ FW)  # eq. (17)
                 s2_t = np.trace(Fi - FW @ Minv @ W_t.T) / n  # eq. (18), Tipping-Bishop
-                W_new[i], s2_new[i] = W_t, max(s2_t, EPS)
+                W_new[i], s2_new[i] = W_t, max(s2_t, self._var_floor)
             else:
                 W_new[i], s2_new[i] = W_eig, s2_eig
             A[i] = s2_new[i] * np.eye(n) + W_new[i] @ W_new[i].T  # eq. (19)
@@ -407,9 +406,7 @@ class FuzzySegmentation(BaseFuzzyClusterer):
         if self.distance == "ppca":
             rank = n
             for i in range(c):
-                inv[i] = np.linalg.inv(self.norm_matrices_[i])
-                sign, ld = np.linalg.slogdet(self.norm_matrices_[i])
-                logdet[i] = ld if sign > 0 else np.log(EPS)
+                inv[i], logdet[i] = inverse_and_logdet(self.norm_matrices_[i])
         else:
             sl = slice(0, q) if self.distance == "t2" else slice(q, n)
             rank = q if self.distance == "t2" else n - q
@@ -418,7 +415,7 @@ class FuzzySegmentation(BaseFuzzyClusterer):
                     f"distance='{self.distance}' needs a non-empty subspace (check n_components)."
                 )
             for i in range(c):
-                lam = np.maximum(self.eigenvalues_[i, sl], EPS)
+                lam = np.maximum(self.eigenvalues_[i, sl], self._var_floor)
                 Q = self.eigenvectors_[i][:, sl]
                 inv[i] = (Q / lam) @ Q.T
                 logdet[i] = np.log(lam).sum()
@@ -439,15 +436,6 @@ class FuzzySegmentation(BaseFuzzyClusterer):
             log_obs = 0.5 * self._rank * _LOG2PI + 0.5 * self._logdet_A[i] + 0.5 * maha
             logd2[:, i] = -np.log(self.priors_[i]) + log_time + log_obs
         return logd2
-
-    def _distances(self, Z):
-        return np.exp(np.minimum(self._log_distances(Z), _LOG_CAP))
-
-    def _memberships(self, d2):
-        logits = -np.log(d2 + EPS) / (self.m - 1.0)
-        logits -= logits.max(axis=1, keepdims=True)
-        U = np.exp(logits)
-        return U / U.sum(axis=1, keepdims=True)
 
     # ------------------------------------------------------------------ merging
     def compatibility_matrix(self):
@@ -481,7 +469,7 @@ class FuzzySegmentation(BaseFuzzyClusterer):
         v1 = S[off].mean()
         v2 = D[off].mean()
         mu1 = np.clip((S - v1) / max(1.0 - v1, EPS), 0.0, 1.0)  # parallelism
-        mu2 = np.clip(1.0 - D / max(v2, EPS), 0.0, 1.0)  # closeness
+        mu2 = np.clip(1.0 - D / max(v2, TINY), 0.0, 1.0)  # closeness
         O = np.sqrt((mu1**2 + mu2**2) / 2.0)
         return O, S, D
 
@@ -555,7 +543,7 @@ class FuzzySegmentation(BaseFuzzyClusterer):
         self.eigenvectors_ = self.eigenvectors_[keep]
         self.eigenvectors_[i] = Q
         self._prepare_distance()
-        U_new = self._memberships(self._distances(Z))
+        U_new = self._partition(Z)[1]
         if self.verbose:
             print(f"merged segments {i} and {j} (O = {adj[i]:.3f}), {c - 1} segments left")
         return True, U_new
@@ -570,8 +558,7 @@ class FuzzySegmentation(BaseFuzzyClusterer):
             stage += 1
             Um = U**self.m
             self._update_prototypes(Z, Um)
-            d2 = self._distances(Z)
-            U_new = self._memberships(d2)
+            d2, U_new = self._partition(Z)
             history.append(self._objective(Um, d2))
             if self.verbose:
                 print(f"iter {total:4d}  J = {history[-1]:.6g}  c = {U.shape[1]}")
@@ -607,6 +594,8 @@ class FuzzySegmentation(BaseFuzzyClusterer):
         self.time_ = t
         self.n_components_ = self._select_n_components(X, t)
         self._F0 = np.cov(X, rowvar=False).reshape(n, n) if X.shape[0] > 1 else np.eye(n)
+        # variances at the rounding level of the data count as zero, in any unit
+        self._var_floor = EPS * (np.trace(self._F0) / n or 1.0)
         dt = np.diff(np.unique(t))
         self._min_time_var = (0.5 * np.median(dt)) ** 2 if dt.size else 1.0
         for name in ("pca_loadings_", "noise_variances_", "cluster_centers_"):
@@ -701,7 +690,7 @@ class FuzzySegmentation(BaseFuzzyClusterer):
 
     def predict_proba(self, X, t=None):
         """Memberships of observations ``X`` at times ``t`` (default: the training time axis)."""
-        return self._memberships(self._distances(self._check_X_t(X, t)))
+        return self._partition(self._check_X_t(X, t))[1]
 
     def predict(self, X, t=None):
         """Hard segment labels of observations ``X`` at times ``t``."""
@@ -713,8 +702,7 @@ class FuzzySegmentation(BaseFuzzyClusterer):
 
     def score(self, X, y=None, t=None):
         Z = self._check_X_t(X, t)
-        d2 = self._distances(Z)
-        U = self._memberships(d2)
+        d2, U = self._partition(Z)
         return -self._objective(U**self.m, d2)
 
     def get_feature_names_out(self, input_features=None):
@@ -741,7 +729,7 @@ class FuzzySegmentation(BaseFuzzyClusterer):
         out = np.empty((X.shape[0], self.n_segments_))
         for i in range(self.n_segments_):
             Y = (X - self.cluster_centers_[i]) @ self.eigenvectors_[i][:, :q]
-            out[:, i] = (Y**2 / np.maximum(self.eigenvalues_[i, :q], EPS)).sum(axis=1)
+            out[:, i] = (Y**2 / np.maximum(self.eigenvalues_[i, :q], self._var_floor)).sum(axis=1)
         return out
 
     def q_reconstruction_error(self, X):

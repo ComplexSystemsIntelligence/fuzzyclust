@@ -10,7 +10,16 @@ from sklearn.base import BaseEstimator
 from sklearn.utils import Bunch, check_random_state
 from sklearn.utils.validation import check_array, check_is_fitted
 
-from .._utils import EPS, fuzzy_centers, fuzzy_covariances, regularize_covariance
+from .._utils import (
+    EPS,
+    LOG_CAP,
+    fuzzy_centers,
+    fuzzy_covariances,
+    inverse_and_logdet,
+    memberships_from_log_distances,
+    regularize_covariance,
+    ridge_solve,
+)
 from ..cluster import FCM
 
 __all__ = [
@@ -22,7 +31,6 @@ __all__ = [
     "correlation_dimension",
 ]
 
-_LOG_CAP = 700.0
 _LOG2PI = np.log(2.0 * np.pi)
 
 
@@ -255,8 +263,9 @@ class ChaoticPredictor(BaseEstimator):
         for it in range(1, self.max_iter + 1):
             Um = U**self.m
             self._update(Y, Phi, T2, U, Um)
-            d2 = self._distances(Y, Phi, T2)
-            U_new = self._memberships(d2)
+            logd2 = self._log_distances(Y, Phi, T2)
+            d2 = np.exp(np.minimum(logd2, LOG_CAP))
+            U_new = memberships_from_log_distances(logd2, self.m)
             history.append(float(np.sum(Um * d2)))
             if self.verbose:
                 print(f"iter {it:4d}  J = {history[-1]:.6g}")
@@ -285,21 +294,19 @@ class ChaoticPredictor(BaseEstimator):
         P = np.empty((c, p, p))
         invF, logdetF = np.empty_like(F), np.empty(c)
         invP, logdetP = np.empty_like(P), np.empty(c)
+        floor = EPS * (np.trace(self._P0) / p or 1.0)  # for exact local models, relative to the targets
         for i in range(c):
             Fi = regularize_covariance(F[i], self._F0, self.gamma, self.beta)
             F[i] = Fi
-            invF[i] = np.linalg.inv(Fi)
-            logdetF[i] = np.linalg.slogdet(Fi)[1]
+            invF[i], logdetF[i] = inverse_and_logdet(Fi)
             # weighted least squares with B_i = diag(mu_ik), eq. (7)
             w = U[:, i]
-            A = Phi.T @ (Phi * w[:, None]) + 1e-10 * np.eye(d + 1)
-            theta[i] = np.linalg.solve(A, Phi.T @ (T2 * w[:, None]))
+            theta[i] = ridge_solve(Phi.T @ (Phi * w[:, None]), Phi.T @ (T2 * w[:, None]))
             E = T2 - Phi @ theta[i]
             Pi = (E * Um[:, i][:, None]).T @ E / max(Um[:, i].sum(), EPS)
-            Pi = regularize_covariance(Pi + EPS * np.eye(p), self._P0, self.gamma, self.beta)
+            Pi = regularize_covariance(Pi + floor * np.eye(p), self._P0, self.gamma, self.beta)
             P[i] = Pi
-            invP[i] = np.linalg.inv(Pi)
-            logdetP[i] = np.linalg.slogdet(Pi)[1]
+            invP[i], logdetP[i] = inverse_and_logdet(Pi)
         self.cluster_centers_ = V
         self.covariances_ = F
         self.local_models_ = theta
@@ -317,7 +324,7 @@ class ChaoticPredictor(BaseEstimator):
             out[:, i] = -0.5 * (d * _LOG2PI + self._logdetF[i] + maha)
         return out
 
-    def _distances(self, Y, Phi, T2):
+    def _log_distances(self, Y, Phi, T2):
         c = self.cluster_centers_.shape[0]
         p = T2.shape[1]
         logp = self._log_gauss(Y) + np.log(self.priors_)
@@ -325,13 +332,7 @@ class ChaoticPredictor(BaseEstimator):
             E = T2 - Phi @ self.local_models_[i]
             maha = np.einsum("kj,kj->k", E @ self._invP[i], E)
             logp[:, i] += -0.5 * (p * _LOG2PI + self._logdetP[i] + maha)
-        return np.exp(np.minimum(-logp, _LOG_CAP))
-
-    def _memberships(self, d2):
-        logits = -np.log(d2 + EPS) / (self.m - 1.0)
-        logits -= logits.max(axis=1, keepdims=True)
-        U = np.exp(logits)
-        return U / U.sum(axis=1, keepdims=True)
+        return -logp
 
     # ------------------------------------------------------------------ prediction
     def regime_membership(self, Y):

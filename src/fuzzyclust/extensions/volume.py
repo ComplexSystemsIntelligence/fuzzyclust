@@ -10,6 +10,7 @@ from .._utils import (
     EPS,
     fuzzy_centers,
     fuzzy_covariances,
+    inverse_and_logdet,
     memberships_from_distances,
     regularize_covariance,
     sq_euclidean,
@@ -221,8 +222,8 @@ class VolumePrototypeFCM(BaseFuzzyClusterer):
         if self.norm == "adaptive":
             for i in range(c):
                 Fi = regularize_covariance(F[i], self._F0, self.gamma, self.beta)
-                det = max(np.linalg.det(Fi), EPS)
-                A[i] = det ** (1.0 / n) * np.linalg.pinv(Fi)
+                inv, logdet = inverse_and_logdet(Fi)
+                A[i] = np.exp(logdet / n) * inv
                 F[i] = Fi
         else:
             A[:] = np.eye(n)

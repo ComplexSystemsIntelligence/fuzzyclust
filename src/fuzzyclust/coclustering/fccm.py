@@ -10,7 +10,7 @@ from sklearn.base import BaseEstimator, ClusterMixin, TransformerMixin
 from sklearn.utils import check_random_state
 from sklearn.utils.validation import check_is_fitted, validate_data
 
-from .._utils import EPS
+from .._utils import EPS, memberships_from_distances
 
 __all__ = ["FCCM", "FCoDoK"]
 
@@ -92,7 +92,7 @@ class _BaseFuzzyCoClustering(ClusterMixin, TransformerMixin, BaseEstimator):
 
                 V, _ = kmeans_plusplus(R, n_clusters=c, random_state=rng)
                 d2 = ((R[:, None, :] - V[None]) ** 2).sum(axis=2)
-                U = 1.0 / (d2 + EPS)
+                U = memberships_from_distances(d2, 2.0)
             else:
                 raise ValueError(f"Unknown init='{init}'. Use 'random', 'kmeans++' or an array.")
         else:
