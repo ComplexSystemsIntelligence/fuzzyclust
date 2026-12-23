@@ -5,6 +5,13 @@ title: "fuzzyclust: fuzzy clustering and data analysis toolbox for Python"
 version: "1.0.1"
 date-released: 2026-12-23
 doi: 10.5281/zenodo.24543754
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.25567337"
+    description: "Version 1.0.1 (Zenodo)"
+  - type: doi
+    value: "10.5281/zenodo.24543754"
+    description: "All versions (Zenodo concept DOI)"
 license: MIT
 repository-code: "https://github.com/ComplexSystemsIntelligence/fuzzyclust"
 url: "https://complexsystemsintelligence.github.io/fuzzyclust"

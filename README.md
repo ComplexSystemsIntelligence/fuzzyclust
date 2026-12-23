@@ -103,8 +103,8 @@ and the book (notation, API contract, layout, templates).
 
 Please cite the software through its Zenodo record,
 [doi:10.5281/zenodo.24543754](https://doi.org/10.5281/zenodo.24543754) (all
-versions; version 1.0 is
-[doi:10.5281/zenodo.24543755](https://doi.org/10.5281/zenodo.24543755)), or use
+versions; version 1.0.1 is
+[doi:10.5281/zenodo.25567337](https://doi.org/10.5281/zenodo.25567337)), or use
 `CITATION.cff`. Please also cite the original publications of the methods you
 use; they are listed in every docstring and chapter.
 
