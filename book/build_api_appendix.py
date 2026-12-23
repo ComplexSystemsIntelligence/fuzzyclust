@@ -138,7 +138,7 @@ def main() -> None:
             elif n == "INDEX_DIRECTION":
                 desc = r"For every validity index, whether its optimum is the maximum or the minimum"
             elif modname == "fuzzyclust.base" and n == "EPS":
-                desc = r"Small constant added to squared distances before negative powers ($10^{-10}$)"
+                desc = r"Small constant for dimensionless quantities and relative thresholds ($10^{-10}$)"
             else:
                 desc = (
                     esc(first_sentence(obj))
