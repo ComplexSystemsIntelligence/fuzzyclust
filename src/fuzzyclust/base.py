@@ -215,11 +215,6 @@ class BaseFuzzyClusterer(ClusterMixin, TransformerMixin, BaseEstimator, ABC):
 
     def _fit_single(self, X: np.ndarray, rng) -> dict:
         """One run of the alternating optimization from a fresh initialization."""
-        # prototypes of an earlier restart or fit must not enter this run (k-means and
-        # k-medoids keep the previous prototype of an empty cluster)
-        for name in ("cluster_centers_", "medoid_indices_"):
-            if hasattr(self, name):
-                delattr(self, name)
         U = self._init_state(X, rng)
         history = []
         for it in range(1, self.max_iter + 1):
@@ -278,8 +273,13 @@ class BaseFuzzyClusterer(ClusterMixin, TransformerMixin, BaseEstimator, ABC):
         X = validate_data(self, X, dtype=float, reset=False)
         return np.sqrt(self._distances(X))
 
+    def fit_predict(self, X, y=None, **fit_params):
+        """Fit on ``X`` (``y`` and ``fit_params`` are passed to :meth:`fit`) and return ``labels_``."""
+        return self.fit(X, y, **fit_params).labels_
+
     def fit_transform(self, X, y=None, **fit_params):
-        return self.fit(X).transform(X)
+        """Fit on ``X`` (``y`` and ``fit_params`` are passed to :meth:`fit`) and return ``transform(X)``."""
+        return self.fit(X, y, **fit_params).transform(X)
 
     def score(self, X, y=None):
         """Negative objective :math:`-J` on ``X`` (higher is better)."""

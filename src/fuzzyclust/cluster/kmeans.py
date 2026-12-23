@@ -15,6 +15,16 @@ from .._utils import labels_to_membership, sq_euclidean
 from ..base import BaseFuzzyClusterer, _EuclideanPrototypeMixin
 
 
+def _farthest_samples(X: np.ndarray, V: np.ndarray, k: int, exclude=()) -> np.ndarray:
+    """Indices of the ``k`` samples farthest from their nearest row of ``V``, farthest first.
+
+    Indices in ``exclude`` are never returned.
+    """
+    d2 = sq_euclidean(X, V).min(axis=1)
+    d2[np.asarray(exclude, dtype=int)] = -np.inf
+    return np.argsort(-d2, kind="stable")[:k]
+
+
 class KMeans(_EuclideanPrototypeMixin, BaseFuzzyClusterer):
     r"""Hard c-means (k-means) clustering with the fuzzyclust interface.
 
@@ -102,10 +112,10 @@ class KMeans(_EuclideanPrototypeMixin, BaseFuzzyClusterer):
 
     def _update_prototypes(self, X, Um):
         counts = Um.sum(axis=0)
-        V = (Um.T @ X) / np.where(counts == 0, 1.0, counts)[:, None]
-        if np.any(counts == 0) and hasattr(self, "cluster_centers_"):
-            # keep previous prototype of empty clusters (avoids collapse to origin)
-            V[counts == 0] = self.cluster_centers_[counts == 0]
+        empty = counts == 0
+        V = (Um.T @ X) / np.where(empty, 1.0, counts)[:, None]
+        if np.any(empty):
+            V[empty] = X[_farthest_samples(X, V[~empty], int(empty.sum()))]
         self.cluster_centers_ = V
 
 
@@ -198,10 +208,11 @@ class KMedoids(BaseFuzzyClusterer):
             raise ValueError("medoid must be 'exact' or 'nearest_mean'.")
         labels = Um.argmax(axis=1)
         idx = np.empty(self.n_clusters, dtype=int)
+        empty = np.zeros(self.n_clusters, dtype=bool)
         for i in range(self.n_clusters):
             members = np.flatnonzero(labels == i)
             if members.size == 0:
-                idx[i] = self.medoid_indices_[i] if hasattr(self, "medoid_indices_") else 0
+                empty[i] = True
                 continue
             Xi = X[members]
             if self.medoid == "exact":
@@ -210,6 +221,8 @@ class KMedoids(BaseFuzzyClusterer):
             else:
                 mean = Xi.mean(axis=0, keepdims=True)
                 idx[i] = members[sq_euclidean(Xi, mean)[:, 0].argmin()]
+        if np.any(empty):
+            idx[empty] = _farthest_samples(X, X[idx[~empty]], int(empty.sum()), exclude=idx[~empty])
         self.medoid_indices_ = idx
         self.cluster_centers_ = X[idx].copy()
 

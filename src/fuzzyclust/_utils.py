@@ -56,19 +56,35 @@ def memberships_from_distances(d2: np.ndarray, m: float) -> np.ndarray:
 
 
 def memberships_from_log_distances(logd2: np.ndarray, m: float) -> np.ndarray:
-    r"""Memberships of :func:`memberships_from_distances` from :math:`\log D^2_{ik}`.
+    r"""Fuzzy memberships from the logarithms of squared distances.
 
-    The Gath--Geva type algorithms have exponential distances, which overflow (a distant
-    sample) or underflow (a small covariance determinant) long before their logarithm loses
-    precision. The softmax form needs only differences of logarithms, so neither the unit of
-    the data nor the remoteness of a sample matters.
+    Same rule as :func:`memberships_from_distances`,
+    :math:`\mu_{ik}\propto (D^2_{ik})^{-1/(m-1)}` (:math:`1/D^2_{ik}` for
+    ``m == 1``), evaluated as a softmax over the clusters of
+    :math:`-\log D^2_{ik}/(m-1)`. No ``EPS`` floor and no cap enter, so the
+    result is exact for distances of any magnitude, including the
+    exponential (density based) distances that under- or overflow a double.
 
+    Parameters
+    ----------
+    logd2 : ndarray of shape (n_samples, n_clusters)
+        :math:`\log D^2_{ik}`.
+    m : float
+        Fuzziness exponent :math:`m\ge 1`.
+
+    Returns
+    -------
+    U : ndarray of shape (n_samples, n_clusters)
+        Row-stochastic membership matrix.
+
+    Examples
+    --------
     >>> memberships_from_log_distances(np.array([[5000.0, 5001.0]]), 2.0).round(3)
     array([[0.731, 0.269]])
     """
     expo = 1.0 / (m - 1.0) if m > 1.0 else 1.0
     logits = -expo * np.asarray(logd2, dtype=float)
-    logits = logits - logits.max(axis=1, keepdims=True)
+    logits -= logits.max(axis=1, keepdims=True)
     U = np.exp(logits)
     return U / U.sum(axis=1, keepdims=True)
 
