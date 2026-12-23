@@ -10,7 +10,13 @@ from sklearn.base import BaseEstimator
 from sklearn.utils import Bunch, check_random_state
 from sklearn.utils.validation import check_array, check_is_fitted
 
-from .._utils import EPS, fuzzy_centers, fuzzy_covariances, regularize_covariance
+from .._utils import (
+    EPS,
+    fuzzy_centers,
+    fuzzy_covariances,
+    memberships_from_log_distances,
+    regularize_covariance,
+)
 from ..cluster import FCM
 
 __all__ = [
@@ -255,8 +261,9 @@ class ChaoticPredictor(BaseEstimator):
         for it in range(1, self.max_iter + 1):
             Um = U**self.m
             self._update(Y, Phi, T2, U, Um)
-            d2 = self._distances(Y, Phi, T2)
-            U_new = self._memberships(d2)
+            logd2 = self._log_distances(Y, Phi, T2)
+            d2 = np.exp(np.minimum(logd2, _LOG_CAP))
+            U_new = memberships_from_log_distances(logd2, self.m)
             history.append(float(np.sum(Um * d2)))
             if self.verbose:
                 print(f"iter {it:4d}  J = {history[-1]:.6g}")
@@ -317,7 +324,7 @@ class ChaoticPredictor(BaseEstimator):
             out[:, i] = -0.5 * (d * _LOG2PI + self._logdetF[i] + maha)
         return out
 
-    def _distances(self, Y, Phi, T2):
+    def _log_distances(self, Y, Phi, T2):
         c = self.cluster_centers_.shape[0]
         p = T2.shape[1]
         logp = self._log_gauss(Y) + np.log(self.priors_)
@@ -325,13 +332,7 @@ class ChaoticPredictor(BaseEstimator):
             E = T2 - Phi @ self.local_models_[i]
             maha = np.einsum("kj,kj->k", E @ self._invP[i], E)
             logp[:, i] += -0.5 * (p * _LOG2PI + self._logdetP[i] + maha)
-        return np.exp(np.minimum(-logp, _LOG_CAP))
-
-    def _memberships(self, d2):
-        logits = -np.log(d2 + EPS) / (self.m - 1.0)
-        logits -= logits.max(axis=1, keepdims=True)
-        U = np.exp(logits)
-        return U / U.sum(axis=1, keepdims=True)
+        return -logp
 
     # ------------------------------------------------------------------ prediction
     def regime_membership(self, Y):

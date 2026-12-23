@@ -58,8 +58,6 @@ def _expected_failures(estimator):
             "check_positive_only_tag_during_fit",
             "check_dtype_object",
             "check_f_contiguous_array_estimator",
-            "check_transformer_data_not_an_array",
-            "check_transformer_general",
             "check_methods_sample_order_invariance",
             "check_methods_subset_invariance",
             "check_fit2d_1feature",
@@ -360,3 +358,21 @@ def test_plot_helpers(pair):
     ax = plot_pairwise_constraints(X, ml, None, violated_only=True, legend=False)
     assert ax is not None
     plt.close("all")
+
+
+def test_fit_predict_and_fit_transform_pass_y_to_fit():
+    X, y, y_partial = make_partially_labeled_pair(random_state=0)
+    ref = SemiSupervisedFCM(n_clusters=2, alpha="auto", random_state=0).fit(X, y_partial)
+    est = SemiSupervisedFCM(n_clusters=2, alpha="auto", random_state=0)
+    np.testing.assert_array_equal(est.fit_predict(X, y_partial), ref.labels_)
+    est = SemiSupervisedFCM(n_clusters=2, alpha="auto", random_state=0)
+    np.testing.assert_allclose(est.fit_transform(X, y_partial), ref.distances_)
+    assert est.alpha_ == ref.alpha_ > 0
+
+
+def test_fit_transform_passes_constraints_to_fit():
+    X, y = make_fuzzy_blobs(random_state=0)
+    ml, cl = make_pairwise_constraints(y, 20, 20, random_state=0)
+    est = PairwiseConstrainedFCM(n_clusters=3, random_state=0)
+    est.fit_transform(X, must_link=ml, cannot_link=cl)
+    assert est.must_link_.shape == (20, 2)

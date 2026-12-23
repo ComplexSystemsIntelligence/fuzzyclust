@@ -386,3 +386,12 @@ def test_plot_helpers(small):
     ax = plot_center_trajectories(X, sp, max_points=100, labels=None)
     assert ax is not None
     plt.close("all")
+
+
+def test_fit_transform_passes_sample_weight_to_fit():
+    X = np.array([[0.0], [1.0], [9.0], [10.0]])
+    w = np.array([1.0, 30.0, 1.0, 1.0])
+    ref = WeightedFCM(2, random_state=0).fit(X, sample_weight=w)
+    est = WeightedFCM(2, random_state=0)
+    np.testing.assert_allclose(est.fit_transform(X, sample_weight=w), ref.distances_)
+    np.testing.assert_array_equal(est.sample_weight_, w)

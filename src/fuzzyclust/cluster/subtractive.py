@@ -243,6 +243,8 @@ class SubtractiveClustering(_DensityPeaks):
         while len(centers) < max_c:
             k = int(P.argmax())
             Pk = P[k]
+            if P_first is not None and Pk <= 0.0:
+                break  # every remaining potential is zero (reachable with reject_ratio=0)
             if P_first is None:
                 P_first = Pk
                 accept = Pk > 0

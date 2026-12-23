@@ -744,3 +744,19 @@ def test_plot_helpers(series, series_dtw, categorical, mixed):
     ax = plot_modes(kp, mixed.data.to_numpy()[:, 3:])
     assert ax.get_xticklabels()[0].get_text() == "attribute 1"
     plt.close("all")
+
+
+def test_fcmdd_medoids_are_distinct_objects_with_duplicate_records():
+    data = make_categorical_blobs(n_samples=300, n_features=3, n_categories=3, noise=0.1, random_state=0).data
+    R = gower_distance_matrix(data)
+    for seed in range(10):
+        f = FuzzyCMedoids(3, metric="precomputed", init="random", random_state=seed).fit(R)
+        M = R[np.ix_(f.medoid_indices_, f.medoid_indices_)]
+        assert M[np.triu_indices(3, 1)].min() > 0
+
+
+def test_kmodes_random_init_starts_from_distinct_records():
+    data = make_categorical_blobs(n_samples=300, n_features=3, n_categories=3, noise=0.1, random_state=0).data
+    for seed in range(10):
+        km = FuzzyKModes(n_clusters=3, random_state=seed).fit(data)
+        assert len(np.unique(km.cluster_centers_, axis=0)) == 3

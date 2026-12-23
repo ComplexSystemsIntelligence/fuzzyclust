@@ -219,7 +219,7 @@ class TakagiSugeno(RegressorMixin, BaseEstimator):
             ).fit(X, Y if no > 1 else y)
             self.centers_ = eng.cluster_centers_.copy()
             self.sigmas_ = np.sqrt(eng.input_variances_)
-            self.rule_weights_ = eng.rule_weights_.copy()
+            self._log_rule_weights = eng._log_weights.copy()
             theta = eng.local_models_.copy()
         else:
             # product-space clustering followed by axis-orthogonal projection of F_i^xx
@@ -234,10 +234,11 @@ class TakagiSugeno(RegressorMixin, BaseEstimator):
                 # eq. (17) of Abonyi, Babuska & Szeifert: w_i = alpha_i / ((2 pi)^(n/2) sqrt(det F_i^xx))
                 Fa = Fxx[:, idx][:, :, idx]
                 logdet = np.array([np.linalg.slogdet(F)[1] for F in Fa])
-                self.rule_weights_ = np.exp(np.log(eng.priors_) - 0.5 * (idx.size * _LOG_2PI + logdet))
+                self._log_rule_weights = np.log(eng.priors_) - 0.5 * (idx.size * _LOG_2PI + logdet)
             else:
-                self.rule_weights_ = np.ones(self.n_clusters)
+                self._log_rule_weights = np.zeros(self.n_clusters)
             theta = None
+        self.rule_weights_ = np.exp(self._log_rule_weights)
         self.clusterer_ = eng
         self.n_iter_ = eng.n_iter_
         U = eng.membership_
@@ -309,7 +310,7 @@ class TakagiSugeno(RegressorMixin, BaseEstimator):
         logb = np.empty((X.shape[0], self.n_clusters))
         for i in range(self.n_clusters):
             d = (Xa - self.centers_[i]) / self.sigmas_[i]
-            logb[:, i] = np.log(self.rule_weights_[i] + EPS) - 0.5 * np.sum(d**2, axis=1)
+            logb[:, i] = self._log_rule_weights[i] - 0.5 * np.sum(d**2, axis=1)
         if not normalize:
             return np.exp(np.minimum(logb, _LOG_CAP))
         logb -= logb.max(axis=1, keepdims=True)
