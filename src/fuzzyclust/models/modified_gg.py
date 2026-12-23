@@ -10,10 +10,16 @@ from scipy.special import logsumexp
 from sklearn.utils import check_random_state
 from sklearn.utils.validation import check_is_fitted, validate_data
 
-from .._utils import EPS, memberships_from_log_distances
-from ..base import BaseFuzzyClusterer
+from .._utils import (
+    EPS,
+    LOG_CAP,
+    feature_variances,
+    inverse_and_logdet,
+    memberships_from_log_distances,
+    ridge_solve,
+)
+from ..base import BaseFuzzyClusterer, _LogDistanceMixin
 
-_LOG_CAP = 700.0  # exp(700) is the largest finite double
 _LOG_2PI = np.log(2.0 * np.pi)
 
 
@@ -38,8 +44,7 @@ def weighted_least_squares(Xe: np.ndarray, Y: np.ndarray, w: np.ndarray) -> np.n
     """
     Xw = Xe * w[:, None]
     G = Xe.T @ Xw
-    G.flat[:: G.shape[0] + 1] += EPS * max(np.trace(G) / G.shape[0], 1.0)
-    return np.linalg.solve(G, Xw.T @ Y)
+    return ridge_solve(G, Xw.T @ Y)
 
 
 def _extend(X: np.ndarray) -> np.ndarray:
@@ -106,7 +111,7 @@ def _fit_with_restarts(est, X: np.ndarray, log_likelihood) -> None:
     est.log_likelihood_ = best
 
 
-class ModifiedGG(BaseFuzzyClusterer):
+class ModifiedGG(_LogDistanceMixin, BaseFuzzyClusterer):
     r"""Modified Gath–Geva clustering: clusters are interpretable Takagi–Sugeno rules.
 
     Each cluster is described by (a) Gaussian membership functions on the
@@ -295,9 +300,8 @@ class ModifiedGG(BaseFuzzyClusterer):
             raise ValueError("restart_criterion must be 'likelihood' or 'error'.")
         self._ante_idx = self._antecedent_index(X.shape[1])
         Xa = X[:, self._ante_idx]
-        feature_var = Xa.var(axis=0)
-        self._feature_var = np.where(feature_var > 0, feature_var, 1.0)
-        self._var_floor_abs = max(self.var_floor, EPS) * self._feature_var
+        self._feature_var = feature_variances(Xa)
+        self._var_floor_abs = (self.var_floor + EPS) * self._feature_var
 
     # ------------------------------------------------------------------ fitting
     def fit(self, X, y=None):
@@ -360,8 +364,9 @@ class ModifiedGG(BaseFuzzyClusterer):
         if self.gamma > 0:
             S2 = (1.0 - self.gamma) * S2 + self.gamma * self._feature_var
         S2 = np.maximum(S2, self._var_floor_abs)
+        floor = EPS * feature_variances(Y)  # an exact local model still has a finite likelihood
         for i in range(c):
-            Fyy[i].flat[:: no + 1] += EPS
+            Fyy[i].flat[:: no + 1] += floor
         self.cluster_centers_ = V
         self.input_variances_ = S2
         self.local_models_ = theta
@@ -373,9 +378,7 @@ class ModifiedGG(BaseFuzzyClusterer):
         inv = np.empty_like(self.error_covariances_)
         logdet = np.empty(self.n_clusters)
         for i in range(self.n_clusters):
-            sign, ld = np.linalg.slogdet(self.error_covariances_[i])
-            logdet[i] = ld if sign > 0 else np.log(EPS)
-            inv[i] = np.linalg.pinv(self.error_covariances_[i])
+            inv[i], logdet[i] = inverse_and_logdet(self.error_covariances_[i])
         self._inv_err_cov = inv
         self._logdet_err = logdet
         # log w_i = log alpha_i - 1/2 sum_j log(2 pi sigma_ij^2)
@@ -421,13 +424,8 @@ class ModifiedGG(BaseFuzzyClusterer):
             logd2 -= self._log_output_density(X, Y)
         return logd2
 
-    def _distances(self, X):
-        Y = getattr(self, "_Y", None)
-        return np.exp(np.minimum(self._log_distances(X, Y), _LOG_CAP))
-
-    def _partition(self, X):
-        logd2 = self._log_distances(X, getattr(self, "_Y", None))
-        return np.exp(np.minimum(logd2, _LOG_CAP)), memberships_from_log_distances(logd2, self.m)
+    def _current_log_distances(self, X):
+        return self._log_distances(X, getattr(self, "_Y", None))
 
     # ------------------------------------------------------------------ inference
     def _prepare(self, X, y=None):
@@ -464,7 +462,7 @@ class ModifiedGG(BaseFuzzyClusterer):
         X, _ = self._prepare(X)
         logb = self._log_firing(X)
         if not normalize:
-            return np.exp(np.minimum(logb, _LOG_CAP))
+            return np.exp(np.minimum(logb, LOG_CAP))
         logb -= logb.max(axis=1, keepdims=True)
         B = np.exp(logb)
         return B / B.sum(axis=1, keepdims=True)
@@ -517,7 +515,7 @@ class ModifiedGG(BaseFuzzyClusterer):
         as during fitting.
         """
         X, Y = self._prepare(X, y)
-        return np.sqrt(np.exp(np.minimum(self._log_distances(X, Y), _LOG_CAP)))
+        return np.sqrt(np.exp(np.minimum(self._log_distances(X, Y), LOG_CAP)))
 
     def fit_transform(self, X, y=None, **fit_params):
         """Fit and return the antecedent distances ``transform(X)`` of the training inputs."""
@@ -531,7 +529,7 @@ class ModifiedGG(BaseFuzzyClusterer):
         """Negative clustering objective :math:`-J` of the pairs ``(X, y)`` (higher is better)."""
         X, Y = self._prepare(X, y)
         logd2 = self._log_distances(X, Y)
-        d2 = np.exp(np.minimum(logd2, _LOG_CAP))
+        d2 = np.exp(np.minimum(logd2, LOG_CAP))
         U = memberships_from_log_distances(logd2, self.m)
         return -self._objective(U**self.m, d2)
 

@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from .._utils import EPS, fuzzy_centers, fuzzy_covariances, sq_euclidean
+from .._utils import EPS, TINY, fuzzy_centers, fuzzy_covariances, memberships_from_distances, sq_euclidean
 from ..base import BaseFuzzyClusterer
 
 _REGULARIZATIONS = ("entropy", "quadratic")
@@ -99,11 +99,11 @@ def polynomial_memberships(d2: np.ndarray, beta: float) -> np.ndarray:
     beta : float
         Fuzzifier parameter :math:`0\le\beta<1`.
     """
-    d2 = np.asarray(d2, dtype=float) + EPS
+    d2 = np.maximum(np.asarray(d2, dtype=float), TINY)
     N, c = d2.shape
     if beta <= 0.0:
-        inv = 1.0 / d2
-        return inv / inv.sum(axis=1, keepdims=True)
+        return memberships_from_distances(d2, 2.0)
+    d2 = d2 / d2.min(axis=1, keepdims=True)  # only the ratios matter
     order = np.argsort(d2, axis=1)
     ds = np.take_along_axis(d2, order, axis=1)  # ascending distances
     cum_inv = np.cumsum(1.0 / ds, axis=1)
@@ -347,7 +347,7 @@ class RegularizedFCM(BaseFuzzyClusterer):
         mean = X.mean(axis=0)
         F0 = np.atleast_2d(np.cov(X, rowvar=False))
         lam_max0 = float(np.linalg.eigvalsh(F0)[-1])
-        scale = float(np.sqrt(max(lam_max0, EPS)))
+        scale = float(np.sqrt(max(lam_max0, TINY)))
         lam = float(self.lam_start) if self.lam_start is not None else max(2.2 * lam_max0, 1.01 * self.lam)
         lam_final = float(self.lam)
         self.cluster_centers_ = mean + self.perturbation * scale * rng.randn(c, X.shape[1])

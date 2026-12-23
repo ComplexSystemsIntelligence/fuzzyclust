@@ -9,7 +9,6 @@ import pandas as pd
 from sklearn.neighbors import NearestNeighbors
 from sklearn.utils import Bunch, check_random_state
 
-from .._utils import EPS
 from ..cluster import FCM, GG
 from ..preprocessing import make_regressors
 
@@ -150,7 +149,7 @@ def false_nearest_neighbors(
             R_A = target.std() or 1.0
             dist, idx = _nearest(Phi)
             dy = np.abs(target - target[idx])
-            crit1 = dy / np.maximum(dist, EPS) > R_tol
+            crit1 = dy > R_tol * dist
             crit2 = np.sqrt(dist**2 + dy**2) / R_A > A_tol
             table.loc[na, nb] = 100.0 * np.mean(crit1 | crit2)
     return table
@@ -298,8 +297,8 @@ def fnn_model_order(
                 R = np.full(Phi.shape[0], float(threshold))
             thresholds[(na, nb)] = R
             dist, idx = _nearest(Phi)
-            ratio = np.abs(target - target[idx]) / np.maximum(dist, EPS)
-            table.loc[na, nb] = 100.0 * np.mean(ratio > R)
+            dy = np.abs(target - target[idx])
+            table.loc[na, nb] = 100.0 * np.mean(dy > R * dist)
     candidates = [
         (na + nb, table.loc[na, nb], na, nb) for na in nas for nb in nbs if table.loc[na, nb] <= fnn_tol
     ]

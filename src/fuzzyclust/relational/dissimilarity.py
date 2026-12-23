@@ -62,9 +62,9 @@ def check_dissimilarity_matrix(R, n_objects: int | None = None, square: bool = T
     if square:
         if R.shape[0] != R.shape[1]:
             raise ValueError(f"A square dissimilarity matrix is required, got shape {R.shape}.")
-        if not np.allclose(R, R.T, atol=1e-8 * max(1.0, np.abs(R).max())):
+        if not np.allclose(R, R.T, atol=1e-8 * np.abs(R).max(initial=0.0)):
             raise ValueError("The dissimilarity matrix must be symmetric.")
-        if np.any(np.abs(np.diag(R)) > 1e-8 * max(1.0, np.abs(R).max())):
+        if np.any(np.abs(np.diag(R)) > 1e-8 * np.abs(R).max(initial=0.0)):
             raise ValueError("The dissimilarity matrix must have a zero diagonal.")
     return R
 

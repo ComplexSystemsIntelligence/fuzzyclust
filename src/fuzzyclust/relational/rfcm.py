@@ -312,7 +312,7 @@ class RelationalFCM(BaseFuzzyClusterer):
             d2 = d2 + 0.5 * self.beta_ * e_v
         if training and self._spread:
             d2 = self._spread_if_needed(d2, e_v)
-        if np.any(d2 < -1e-9 * max(1.0, float(np.abs(R).max()))):
+        if np.any(d2 < -1e-9 * float(np.abs(R).max())):
             raise ValueError(
                 "Negative relational distance: the dissimilarity matrix is not (squared) Euclidean, "
                 "so RFCM is undefined on it. Use NERFCM, which applies the beta-spread transformation."

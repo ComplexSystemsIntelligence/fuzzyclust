@@ -10,7 +10,7 @@ from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.utils import check_array, check_random_state
 from sklearn.utils.validation import check_is_fitted, validate_data
 
-from .._utils import EPS
+from .._utils import EPS, TINY
 
 __all__ = ["Sammon", "sammon_stress"]
 
@@ -65,7 +65,7 @@ def _clip_displacements(step: np.ndarray, factor: float = 30.0) -> np.ndarray:
     cap = factor * np.median(length)
     if cap <= 0:
         return step
-    shrink = np.minimum(1.0, cap / np.maximum(length, EPS))
+    shrink = np.minimum(1.0, cap / np.maximum(length, TINY))
     return step * shrink[:, None]
 
 
@@ -279,7 +279,7 @@ class Sammon(TransformerMixin, BaseEstimator):
                 curv = (inv_dd * u**2 * inv_ds * (1.0 + dq * inv_ds)).sum(axis=1)
                 hess[:, l] = -2.0 * (common - curv)
             hess_abs = np.abs(hess)
-            step = np.divide(grad, hess_abs, out=np.zeros_like(grad), where=hess_abs > EPS)
+            step = np.divide(grad, hess_abs, out=np.zeros_like(grad), where=hess_abs > EPS * hess_abs.max())
             if self.backtracking:
                 # safeguards against the near-zero curvatures that make the diagonal Newton
                 # step explode for single points: clip outlying displacements at 30 times

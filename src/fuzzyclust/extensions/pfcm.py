@@ -7,7 +7,7 @@ from __future__ import annotations
 import numpy as np
 from sklearn.utils.validation import check_is_fitted, validate_data
 
-from .._utils import EPS, fuzzy_centers, memberships_from_distances, sq_euclidean
+from .._utils import EPS, TINY, fuzzy_centers, memberships_from_distances, sq_euclidean
 from ..base import BaseFuzzyClusterer
 from .pcm import seed_partition
 
@@ -166,13 +166,14 @@ class PFCM(BaseFuzzyClusterer):
             gamma = self.gamma_scale * (Um * d2).sum(axis=0) / np.maximum(Um.sum(axis=0), EPS)
         else:
             gamma = np.broadcast_to(np.asarray(self.gamma, dtype=float), (self.n_clusters,)).copy()
-        self.gamma_ = np.maximum(gamma, EPS)
+        self.gamma_ = np.maximum(gamma, TINY)
         self.cluster_centers_ = fuzzy_centers(X, Um)
         return U0
 
     def _typicality(self, d2):
         expo = 1.0 / (self.eta - 1.0)
-        return 1.0 / (1.0 + (self.b * (d2 + EPS) / self.gamma_[None, :]) ** expo)
+        with np.errstate(over="ignore"):  # inf is right: typicality zero
+            return 1.0 / (1.0 + (self.b * d2 / self.gamma_[None, :]) ** expo)
 
     def _update_prototypes(self, X, Um):
         # the typicalities belong to the distances of the current prototypes (same as U)

@@ -8,7 +8,7 @@ import numpy as np
 from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.utils.validation import check_is_fitted, validate_data
 
-from .._utils import EPS
+from .._utils import TINY
 from .modified_gg import _require_y
 from .supervised import SupervisedFuzzyClassifier
 
@@ -34,17 +34,19 @@ def membership_1d(x, centers, sigmas, shape: str = "trapezoid") -> np.ndarray:
     """
     x = np.asarray(x, dtype=float).ravel()[:, None]
     v = np.asarray(centers, dtype=float)[None, :]
-    s = np.maximum(np.asarray(sigmas, dtype=float), EPS)[None, :]
+    s = np.maximum(np.asarray(sigmas, dtype=float), TINY)[None, :]
     if shape == "gaussian":
-        return np.exp(-0.5 * ((x - v) / s) ** 2)
+        with np.errstate(over="ignore"):
+            return np.exp(-0.5 * ((x - v) / s) ** 2)
     if shape == "trapezoid":
         a, b, c, d = v - 3 * s, v - 0.5 * s, v + 0.5 * s, v + 3 * s
     elif shape == "triangle":
         a, b, c, d = v - 3 * s, v, v, v + 3 * s
     else:
         raise ValueError(f"shape must be one of {_SHAPES}.")
-    up = (x - a) / np.maximum(b - a, EPS)
-    down = (d - x) / np.maximum(d - c, EPS)
+    with np.errstate(over="ignore"):
+        up = (x - a) / np.maximum(b - a, TINY)
+        down = (d - x) / np.maximum(d - c, TINY)
     return np.clip(np.minimum(np.minimum(up, 1.0), down), 0.0, 1.0)
 
 
@@ -223,7 +225,7 @@ def ruspini_partition(X, n_sets: int = 3):
     for j in range(Xa.shape[1]):
         lo, hi = Xa[:, j].min(), Xa[:, j].max()
         centers = np.linspace(lo, hi, n_sets)
-        spacing = max((hi - lo) / (n_sets - 1), EPS)
+        spacing = max((hi - lo) / (n_sets - 1), TINY)
         parts.append(
             {
                 "centers": centers,

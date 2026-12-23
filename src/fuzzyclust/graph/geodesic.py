@@ -36,7 +36,7 @@ def neighbors_graph(X, n_neighbors: int | None = 10, radius: float | None = None
     Two samples are linked when either one is among the :math:`k` nearest
     neighbors of the other (:math:`k`-Isomap) or when they are closer than
     ``radius`` (:math:`\varepsilon`-Isomap). A sample is never its own
-    neighbor; coincident samples are linked by an edge of length ``EPS``
+    neighbor; coincident samples are linked by a very short edge
     so that a zero weight never means "no edge".
 
     Parameters
@@ -78,7 +78,7 @@ def neighbors_graph(X, n_neighbors: int | None = 10, radius: float | None = None
         nn = NearestNeighbors(n_neighbors=k).fit(X)
         G = nn.kneighbors_graph(None, mode="distance")
     G = G.tocsr()
-    G.data = np.maximum(G.data, EPS)  # coincident points stay connected
+    G.data = np.maximum(G.data, EPS * (G.data.max(initial=0.0) or 1.0))  # coincident points stay connected
     G = G.maximum(G.T).tocsr()  # an edge exists if either point lists the other
     G.setdiag(0.0)
     G.eliminate_zeros()

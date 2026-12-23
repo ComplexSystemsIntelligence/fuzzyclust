@@ -2,8 +2,8 @@ cff-version: 1.2.0
 message: "If you use fuzzyclust, please cite it as below, together with the original publications of the methods you use."
 type: software
 title: "fuzzyclust: fuzzy clustering and data analysis toolbox for Python"
-version: "1.0"
-date-released: 2026-11-25
+version: "1.0.1"
+date-released: 2026-12-23
 doi: 10.5281/zenodo.24543754
 license: MIT
 repository-code: "https://github.com/ComplexSystemsIntelligence/fuzzyclust"

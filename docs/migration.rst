@@ -44,6 +44,8 @@ Behavioral differences (details in Appendix B of the book):
   constructor argument;
 * the Gustafson–Kessel covariance regularization follows the published formula
   of Babuška, van der Veen and Kaymak;
+* no absolute constant is added to the squared distances (MATLAB and version 1.0
+  added ``1e-10``), so the partition does not depend on the unit of the data;
 * the Gath–Geva distance is evaluated in the log domain, so distant samples do
   not overflow;
 * random restarts (``n_init``) and k-means++ seeding are available, and an

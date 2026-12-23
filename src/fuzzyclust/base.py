@@ -24,7 +24,14 @@ from sklearn.base import BaseEstimator, ClusterMixin, TransformerMixin
 from sklearn.utils import check_random_state
 from sklearn.utils.validation import check_is_fitted, validate_data
 
-from ._utils import EPS, fuzzy_centers, memberships_from_distances, sq_euclidean
+from ._utils import (
+    EPS,
+    LOG_CAP,
+    fuzzy_centers,
+    memberships_from_distances,
+    memberships_from_log_distances,
+    sq_euclidean,
+)
 
 
 class BaseFuzzyClusterer(ClusterMixin, TransformerMixin, BaseEstimator, ABC):
@@ -114,7 +121,7 @@ class BaseFuzzyClusterer(ClusterMixin, TransformerMixin, BaseEstimator, ABC):
         return memberships_from_distances(d2, self.m)
 
     def _partition(self, X: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """Squared distances ``(n_samples, n_clusters)`` of ``X`` and the memberships derived from them."""
+        """Squared distances and memberships of ``X`` for the current prototypes."""
         d2 = self._distances(X)
         return d2, self._memberships(d2)
 
@@ -289,6 +296,24 @@ class BaseFuzzyClusterer(ClusterMixin, TransformerMixin, BaseEstimator, ABC):
         tags = super().__sklearn_tags__()
         tags.input_tags.allow_nan = False
         return tags
+
+
+class _LogDistanceMixin:
+    """Gath–Geva type algorithms: memberships directly from the logarithm of the distances.
+
+    Subclasses define ``_log_distances``; ``_distances`` is capped at ``exp(LOG_CAP)`` and
+    serves only the objective and ``transform``.
+    """
+
+    def _current_log_distances(self, X):
+        return self._log_distances(X)
+
+    def _distances(self, X):
+        return np.exp(np.minimum(self._current_log_distances(X), LOG_CAP))
+
+    def _partition(self, X):
+        logd2 = self._current_log_distances(X)
+        return np.exp(np.minimum(logd2, LOG_CAP)), memberships_from_log_distances(logd2, self.m)
 
 
 class _EuclideanPrototypeMixin:

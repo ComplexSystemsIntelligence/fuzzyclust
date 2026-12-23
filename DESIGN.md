@@ -199,7 +199,7 @@ import numpy as np
 ## 6. Code style
 * Python >= 3.10, type hints on public signatures, `numpy` docstrings, `ruff` clean, no prints (use `verbose`).
 * Vectorised numpy; loops only over clusters, never over samples when avoidable.
-* `float` eps: `_utils.EPS = 1e-10` added to squared distances before the power (MATLAB compatible).
+* Thresholds: quantities that carry the unit of the data (distances, variances, determinants) never get an absolute floor. Use ratios, `slogdet`/log-distances, `_utils.TINY` against division by zero, or `EPS` times a scale of the data. `_utils.EPS = 1e-10` alone is for dimensionless quantities. `tests/test_scaling.py` checks every estimator.
 
 ## 7. LaTeX notation macros (book/preamble.tex)
 `\X \xk \vi \V \U \mik \A \Ai \Fi \Dik \Dsq \J \R \T \norm{} \abs{} \argmin \argmax \diag \tr`

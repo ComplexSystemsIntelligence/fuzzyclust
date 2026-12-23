@@ -12,10 +12,13 @@ from sklearn.utils.validation import check_array, check_is_fitted
 
 from .._utils import (
     EPS,
+    LOG_CAP,
     fuzzy_centers,
     fuzzy_covariances,
+    inverse_and_logdet,
     memberships_from_log_distances,
     regularize_covariance,
+    ridge_solve,
 )
 from ..cluster import FCM
 
@@ -28,7 +31,6 @@ __all__ = [
     "correlation_dimension",
 ]
 
-_LOG_CAP = 700.0
 _LOG2PI = np.log(2.0 * np.pi)
 
 
@@ -262,7 +264,7 @@ class ChaoticPredictor(BaseEstimator):
             Um = U**self.m
             self._update(Y, Phi, T2, U, Um)
             logd2 = self._log_distances(Y, Phi, T2)
-            d2 = np.exp(np.minimum(logd2, _LOG_CAP))
+            d2 = np.exp(np.minimum(logd2, LOG_CAP))
             U_new = memberships_from_log_distances(logd2, self.m)
             history.append(float(np.sum(Um * d2)))
             if self.verbose:
@@ -292,21 +294,19 @@ class ChaoticPredictor(BaseEstimator):
         P = np.empty((c, p, p))
         invF, logdetF = np.empty_like(F), np.empty(c)
         invP, logdetP = np.empty_like(P), np.empty(c)
+        floor = EPS * (np.trace(self._P0) / p or 1.0)  # for exact local models, relative to the targets
         for i in range(c):
             Fi = regularize_covariance(F[i], self._F0, self.gamma, self.beta)
             F[i] = Fi
-            invF[i] = np.linalg.inv(Fi)
-            logdetF[i] = np.linalg.slogdet(Fi)[1]
+            invF[i], logdetF[i] = inverse_and_logdet(Fi)
             # weighted least squares with B_i = diag(mu_ik), eq. (7)
             w = U[:, i]
-            A = Phi.T @ (Phi * w[:, None]) + 1e-10 * np.eye(d + 1)
-            theta[i] = np.linalg.solve(A, Phi.T @ (T2 * w[:, None]))
+            theta[i] = ridge_solve(Phi.T @ (Phi * w[:, None]), Phi.T @ (T2 * w[:, None]))
             E = T2 - Phi @ theta[i]
             Pi = (E * Um[:, i][:, None]).T @ E / max(Um[:, i].sum(), EPS)
-            Pi = regularize_covariance(Pi + EPS * np.eye(p), self._P0, self.gamma, self.beta)
+            Pi = regularize_covariance(Pi + floor * np.eye(p), self._P0, self.gamma, self.beta)
             P[i] = Pi
-            invP[i] = np.linalg.inv(Pi)
-            logdetP[i] = np.linalg.slogdet(Pi)[1]
+            invP[i], logdetP[i] = inverse_and_logdet(Pi)
         self.cluster_centers_ = V
         self.covariances_ = F
         self.local_models_ = theta

@@ -31,7 +31,7 @@ import pandas as pd
 from scipy.spatial.distance import cdist
 from sklearn.base import clone
 
-from ._utils import EPS, check_membership, fuzzy_centers, fuzzy_covariances, harden, sq_euclidean
+from ._utils import EPS, TINY, check_membership, fuzzy_centers, fuzzy_covariances, harden, sq_euclidean
 
 __all__ = [
     "partition_coefficient",
@@ -149,7 +149,7 @@ def partition_index(X, U, V, m=2.0) -> float:
     comp = np.sum(U**m * d2, axis=0)
     card = U.sum(axis=0)
     sep = sq_euclidean(V, V).sum(axis=1)
-    return float(np.sum(comp / (card * sep + EPS)))
+    return float(np.sum(comp / np.maximum(card * sep, TINY)))
 
 
 def separation_index(X, U, V, m=2.0) -> float:
@@ -168,7 +168,7 @@ def separation_index(X, U, V, m=2.0) -> float:
     comp = np.sum(U**2 * d2)
     vv = sq_euclidean(V, V)
     np.fill_diagonal(vv, np.inf)
-    return float(comp / (X.shape[0] * vv.min() + EPS))
+    return float(comp / max(X.shape[0] * vv.min(), TINY))
 
 
 def xie_beni(X, U, V, m=2.0) -> float:
@@ -189,7 +189,7 @@ def xie_beni(X, U, V, m=2.0) -> float:
     comp = np.sum(U**m * d2)
     vv = sq_euclidean(V, V)
     np.fill_diagonal(vv, np.inf)
-    return float(comp / (X.shape[0] * vv.min() + EPS))
+    return float(comp / max(X.shape[0] * vv.min(), TINY))
 
 
 def fukuyama_sugeno(X, U, V, m=2.0) -> float:
@@ -301,6 +301,12 @@ def _gg_prep(X, U, V, m):
     return X, U, V, F
 
 
+def _volumes(F):
+    """sqrt(det F_i) through the log-determinant, which does not underflow; zero for singular F_i."""
+    sign, logdet = np.linalg.slogdet(F)
+    return np.where(sign > 0, np.exp(0.5 * logdet), 0.0)
+
+
 def _central_members(X, U, V, F):
     """Sum of memberships of the samples inside the unit Mahalanobis ellipsoid of each cluster."""
     S = np.empty(V.shape[0])
@@ -319,7 +325,7 @@ def fuzzy_hypervolume(X, U, V, m=2.0) -> float:
     the same fuzzy covariance matrices.
     """
     X, U, V, F = _gg_prep(X, U, V, m)
-    return float(sum(np.sqrt(max(np.linalg.det(Fi), 0.0)) for Fi in F))
+    return float(_volumes(F).sum())
 
 
 def partition_density(X, U, V, m=2.0) -> float:
@@ -329,7 +335,7 @@ def partition_density(X, U, V, m=2.0) -> float:
     is the membership mass inside the unit Mahalanobis ellipsoid of cluster :math:`i`.
     """
     X, U, V, F = _gg_prep(X, U, V, m)
-    fhv = sum(np.sqrt(max(np.linalg.det(Fi), 0.0)) for Fi in F)
+    fhv = _volumes(F).sum()
     if fhv <= 0:
         return float("inf")
     return float(_central_members(X, U, V, F).sum() / fhv)
@@ -342,7 +348,9 @@ def average_partition_density(X, U, V, m=2.0) -> float:
     """
     X, U, V, F = _gg_prep(X, U, V, m)
     S = _central_members(X, U, V, F)
-    vols = np.array([np.sqrt(max(np.linalg.det(Fi), EPS)) for Fi in F])
+    vols = _volumes(F)
+    if np.any(vols <= 0):
+        return float("inf")
     return float(np.mean(S / vols))
 
 
@@ -360,7 +368,7 @@ def pbmf_index(X, U, V, m=2.0) -> float:
     E1 = np.sqrt(((X - X.mean(axis=0)) ** 2).sum(axis=1)).sum()
     Jm = np.sum(U**m * np.sqrt(sq_euclidean(X, V)))
     Dc = np.sqrt(sq_euclidean(V, V)).max() if c > 1 else 0.0
-    return float((E1 / (c * max(Jm, EPS)) * Dc) ** 2)
+    return float((E1 / (c * max(Jm, TINY)) * Dc) ** 2)
 
 
 def kwon_index(X, U, V, m=2.0) -> float:
@@ -384,7 +392,7 @@ def kwon_index(X, U, V, m=2.0) -> float:
     punish = np.sum((V - X.mean(axis=0)) ** 2) / c
     vv = sq_euclidean(V, V)
     np.fill_diagonal(vv, np.inf)
-    return float((comp + punish) / (vv.min() + EPS))
+    return float((comp + punish) / max(vv.min(), TINY))
 
 
 def pcaes_index(X, U, V, m=2.0) -> float:
@@ -413,7 +421,7 @@ def pcaes_index(X, U, V, m=2.0) -> float:
         return float("nan")  # separation of prototypes is undefined for one cluster
     mass = np.sum(U**2, axis=0)
     mu_M = max(mass.min(), EPS)
-    beta_T = max(np.sum((V - X.mean(axis=0)) ** 2) / c, EPS)
+    beta_T = max(np.sum((V - X.mean(axis=0)) ** 2) / c, TINY)
     vv = sq_euclidean(V, V)
     np.fill_diagonal(vv, np.inf)
     return float(np.sum(mass / mu_M) - np.sum(np.exp(-vv.min(axis=1) / beta_T)))

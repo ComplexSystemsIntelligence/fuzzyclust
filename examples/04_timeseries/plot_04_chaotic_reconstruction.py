@@ -112,7 +112,7 @@ print(f"correlation dimension of the reconstructed attractor: {correlation_dimen
 # reconstructed attractor; every regime carries a local linear model of the
 # next sample. Fed with its own predictions (free run), the model keeps
 # spiraling on a Rössler-like band. Because the series is chaotic, however,
-# the simulated trajectory leaves the measured one after a few cycles and
+# the simulated trajectory leaves the measured one after about one cycle and
 # visits the outer part of the band more often than the system does.
 
 # [snippet:fit]

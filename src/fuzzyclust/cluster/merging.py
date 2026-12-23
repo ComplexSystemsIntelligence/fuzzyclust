@@ -18,7 +18,7 @@ import numpy as np
 from sklearn.base import BaseEstimator, ClusterMixin, TransformerMixin, clone
 from sklearn.utils.validation import check_is_fitted, validate_data
 
-from .._utils import EPS, fuzzy_covariances
+from .._utils import EPS, TINY, fuzzy_covariances
 from .gk import GK
 
 _CRITERIA = ("geometric", "similarity")
@@ -112,8 +112,8 @@ def geometric_compatibility(V, F, parallel_threshold=0.95, hyperplane_threshold=
     c = V.shape[0]
     w, Q = np.linalg.eigh(F)
     normals = Q[:, :, 0]  # (c, n): eigenvector of the smallest eigenvalue
-    extent = np.sqrt(np.maximum(w[:, -1], EPS))
-    thin = w[:, 0] / np.maximum(w[:, -1], EPS) <= thin_threshold
+    extent = np.sqrt(np.maximum(w[:, -1], TINY))
+    thin = w[:, 0] / np.maximum(w[:, -1], TINY) <= thin_threshold
     C = np.zeros((c, c))
     for i in range(c):
         for j in range(i + 1, c):

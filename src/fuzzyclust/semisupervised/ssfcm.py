@@ -257,8 +257,7 @@ class SemiSupervisedFCM(BaseFuzzyClusterer):
             return memberships_from_distances(d2, 2.0)
         alpha = self.alpha_
         F, b = self._F_active, self._b_active
-        inv = (d2 + EPS) ** -1.0
-        fcm = inv / inv.sum(axis=1, keepdims=True)  # 1 / sum_j (D_ik^2 / D_jk^2)
+        fcm = memberships_from_distances(d2, 2.0)  # 1 / sum_j (D_ik^2 / D_jk^2)
         free = 1.0 + alpha * (1.0 - b * F.sum(axis=1))  # 1 + alpha(1 - b_k sum_j f_jk)
         U = (free[:, None] * fcm + alpha * F * b[:, None]) / (1.0 + alpha)
         return U
