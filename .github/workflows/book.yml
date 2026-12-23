@@ -1,5 +1,6 @@
-# Build the book (figures from the example scripts, appendices, PDF) and
-# publish the PDF as fuzzyclust-book.pdf on the documentation site.
+# Build the book (figures from the example scripts, appendices, PDF), its EPUB
+# and web editions, and publish them on the documentation site:
+# fuzzyclust-book.pdf, fuzzyclust-book.epub and the web edition in book/.
 name: book
 
 on:
@@ -20,7 +21,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -e ".[graph]"
+      - run: pip install -e ".[graph]" beautifulsoup4 lxml
       - run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends texlive-latex-extra texlive-fonts-extra \
@@ -39,18 +40,24 @@ jobs:
               echo "::error::$f contains bitmap fallback fonts"; pdffonts "$f" | grep -E '^F[0-9]+ +Type 3'; exit 1
             fi
           done
+      - run: python book/epub/make_epub.py
+      - run: python book/web/make_web.py
       - uses: actions/upload-artifact@v4
         with:
           name: book
-          path: book/_build/main.pdf
+          path: |
+            book/_build/main.pdf
+            book/_build_epub/fuzzyclust-book.epub
       - name: Publish the PDF on gh-pages
         run: |
           git fetch -q origin gh-pages
           git worktree add -q ../site origin/gh-pages
           cp book/_build/main.pdf ../site/fuzzyclust-book.pdf
+          cp book/_build_epub/fuzzyclust-book.epub ../site/fuzzyclust-book.epub
+          rm -rf ../site/book && cp -r book/_build_web/site ../site/book
           cd ../site
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add fuzzyclust-book.pdf
+          git add fuzzyclust-book.pdf fuzzyclust-book.epub book
           git commit -q -m "Book PDF for ${GITHUB_SHA::7}" || exit 0
           git push -q origin HEAD:gh-pages
